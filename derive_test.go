@@ -1,0 +1,451 @@
+package keysmith
+
+import (
+	"bytes"
+	"encoding/hex"
+	"errors"
+	"math/big"
+	"strings"
+	"testing"
+
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
+	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
+)
+
+// walletSigner signs like a wallet holding a secp256k1 key: RFC 6979, r||s||v.
+type walletSigner struct {
+	key   *secp256k1.PrivateKey
+	calls int
+}
+
+func (w *walletSigner) SignHash(hash []byte) ([]byte, error) {
+	w.calls++
+	compact := ecdsa.SignCompact(w.key, hash, false)
+	return append(compact[1:], compact[0]-27), nil
+}
+
+// replaySigner answers each call with the next of its signatures, and the
+// last one from then on.
+type replaySigner struct {
+	sigs  [][]byte
+	calls int
+}
+
+func (r *replaySigner) SignHash([]byte) ([]byte, error) {
+	sig := r.sigs[min(r.calls, len(r.sigs)-1)]
+	r.calls++
+	return sig, nil
+}
+
+type groupKeyVector struct {
+	TypedData struct {
+		Hash string `json:"hash"`
+	} `json:"typedData"`
+	GroupKey   string `json:"groupKey"`
+	Commitment string `json:"commitment"`
+}
+
+// owner returns the vector wallet and the group key it owns.
+func owner(t *testing.T) (*walletSigner, GroupKeyRef) {
+	t.Helper()
+	var wallet struct {
+		PrivateKey string `json:"privateKey"`
+		Address    string `json:"address"`
+	}
+	vector(t, "owner", &wallet)
+	var id string
+	vector(t, "groupKeyId", &id)
+
+	address, err := ParseAddress(wallet.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groupKeyID, err := ParseGroupKeyID(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := &walletSigner{key: secp256k1.PrivKeyFromBytes(unhex(t, wallet.PrivateKey))}
+	return signer, GroupKeyRef{Owner: address, GroupKeyID: groupKeyID}
+}
+
+// ownerSignature returns the vector wallet's signature for its group key.
+func ownerSignature(t *testing.T) ([]byte, GroupKeyRef) {
+	t.Helper()
+	signer, ref := owner(t)
+	sig, err := signer.SignHash(groupKeyDigest(ref))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sig, ref
+}
+
+// highS returns the same signature with s in the upper half of the order.
+func highS(sig []byte) []byte {
+	var s secp256k1.ModNScalar
+	s.SetByteSlice(sig[32:64])
+	s.Negate()
+	twin := bytes.Clone(sig)
+	s.PutBytesUnchecked(twin[32:64])
+	twin[64] ^= 1
+	return twin
+}
+
+func keyHex(k *GroupKey) string {
+	return "0x" + hex.EncodeToString(k.secret.key[:])
+}
+
+func assertKey(t *testing.T, k *GroupKey, wantKey, wantCommitment string) {
+	t.Helper()
+	if got := keyHex(k); got != wantKey {
+		t.Fatalf("group key %s, want %s", got, wantKey)
+	}
+	if got := k.Commitment().String(); got != wantCommitment {
+		t.Fatalf("commitment %s, want %s", got, wantCommitment)
+	}
+}
+
+func TestDomainSeparator(t *testing.T) {
+	const want = "600ac060fc1e8108d7641090bc17bbfedcd465fe84f93ac6b0ef67c29f491b92"
+	if got := hex.EncodeToString(domainSeparator); got != want {
+		t.Fatalf("domain separator %s, want %s", got, want)
+	}
+}
+
+func TestDeriveGroupKeyVector(t *testing.T) {
+	var want groupKeyVector
+	vector(t, "groupKey", &want)
+	signer, ref := owner(t)
+
+	if got := "0x" + hex.EncodeToString(groupKeyDigest(ref)); got != want.TypedData.Hash {
+		t.Fatalf("digest %s, want %s", got, want.TypedData.Hash)
+	}
+
+	key, err := DeriveGroupKey(signer, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertKey(t, key, want.GroupKey, want.Commitment)
+	if key.Ref() != ref {
+		t.Fatalf("Ref() = %v, want %v", key.Ref(), ref)
+	}
+	if signer.calls != 2 {
+		t.Fatalf("a new group key signed %d times, want 2", signer.calls)
+	}
+
+	reopened, err := DeriveGroupKey(signer, ref, WithCommitment(key.Commitment()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertKey(t, reopened, want.GroupKey, want.Commitment)
+	if signer.calls != 3 {
+		t.Fatalf("a recorded commitment signed %d times, want 1", signer.calls-2)
+	}
+}
+
+func TestDeriveGroupKeyWithPassword(t *testing.T) {
+	var want struct {
+		Password   string `json:"password"`
+		GroupKey   string `json:"groupKey"`
+		Commitment string `json:"commitment"`
+	}
+	vector(t, "passwordGroupKey", &want)
+	signer, ref := owner(t)
+
+	password := []byte(want.Password)
+	key, err := DeriveGroupKey(signer, ref, WithPassword(password))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertKey(t, key, want.GroupKey, want.Commitment)
+	if string(password) != want.Password {
+		t.Fatal("the caller's password was modified")
+	}
+
+	reopened, err := DeriveGroupKey(signer, ref, WithPassword(password), WithCommitment(key.Commitment()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertKey(t, reopened, want.GroupKey, want.Commitment)
+	if signer.calls != 3 {
+		t.Fatalf("reopening with the commitment signed %d times, want 1", signer.calls-2)
+	}
+
+	_, err = DeriveGroupKey(signer, ref, WithPassword([]byte("wrong")), WithCommitment(key.Commitment()))
+	assertRefused(t, err, CodeCommitmentMismatch, want.GroupKey[2:])
+	_, err = DeriveGroupKey(signer, ref, WithCommitment(key.Commitment()))
+	assertRefused(t, err, CodeCommitmentMismatch)
+}
+
+func TestDeriveGroupKeyNormalizesPassword(t *testing.T) {
+	signer, ref := owner(t)
+	composed, err := DeriveGroupKey(signer, ref, WithPassword([]byte("caf\u00e9")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	decomposed, err := DeriveGroupKey(signer, ref, WithPassword([]byte("cafe\u0301")), WithCommitment(composed.Commitment()))
+	if err != nil {
+		t.Fatalf("the same password in another Unicode spelling: %v", err)
+	}
+	if keyHex(decomposed) != keyHex(composed) {
+		t.Fatal("two spellings of one password derived different keys")
+	}
+}
+
+func TestDeriveGroupKeyRefusesPasswordBeforeSigning(t *testing.T) {
+	refused := map[string][]byte{
+		"nil":                 nil,
+		"empty":               {},
+		"lone surrogate":      []byte("\xed\xa0\x80"),
+		"truncated rune":      []byte("caf\xc3"),
+		"31 combining marks":  []byte("a" + strings.Repeat("\u0305", 31)),
+		"100 combining marks": []byte("a" + strings.Repeat("\u0301", 100)),
+	}
+	for name, password := range refused {
+		t.Run(name, func(t *testing.T) {
+			signer, ref := owner(t)
+			_, err := DeriveGroupKey(signer, ref, WithPassword(password))
+			assertRefused(t, err, CodeMalformed, string(password))
+			if signer.calls != 0 {
+				t.Fatalf("signed %d times before refusing the password", signer.calls)
+			}
+		})
+	}
+}
+
+func TestPasswordBytes(t *testing.T) {
+	want := []byte{0x63, 0x61, 0x66, 0xc3, 0xa9}
+	for _, spelling := range []string{"caf\u00e9", "cafe\u0301"} {
+		in := []byte(spelling)
+		got, err := passwordBytes(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("passwordBytes(%+q) = % x, want % x", spelling, got, want)
+		}
+		if &got[0] == &in[0] {
+			t.Fatalf("passwordBytes(%+q) returned the caller's buffer", spelling)
+		}
+	}
+
+	unchanged := []string{
+		"a" + strings.Repeat("\u0305", 30), // the longest run that is kept
+		"a\u034fb",                         // a joiner the caller wrote
+		"\ufb01\u00b2",                     // compatibility characters, which NFC keeps
+	}
+	for _, password := range unchanged {
+		got, err := passwordBytes([]byte(password))
+		if err != nil || string(got) != password {
+			t.Fatalf("passwordBytes(%+q) = %+q, %v", password, got, err)
+		}
+	}
+
+	_, err := passwordBytes([]byte("a\u034fb" + strings.Repeat("\u0305", 31)))
+	assertRefused(t, err, CodeMalformed)
+}
+
+func TestDeriveGroupKeyAcceptsEquivalentSignatures(t *testing.T) {
+	var want groupKeyVector
+	vector(t, "groupKey", &want)
+	sig, ref := ownerSignature(t)
+
+	withV := func(v byte) []byte {
+		out := bytes.Clone(sig)
+		out[64] = v
+		return out
+	}
+	signatures := map[string][]byte{
+		"r||s||v":             sig,
+		"r||s":                sig[:64],
+		"high s":              highS(sig),
+		"high s, r||s":        highS(sig)[:64],
+		"v of 27 or 28":       withV(sig[64] + 27),
+		"v of the other root": withV(sig[64] ^ 1),
+		"v of 255":            withV(255),
+	}
+	for name, signature := range signatures {
+		t.Run(name, func(t *testing.T) {
+			signer := &replaySigner{sigs: [][]byte{bytes.Clone(signature)}}
+			key, err := DeriveGroupKey(signer, ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertKey(t, key, want.GroupKey, want.Commitment)
+			if !bytes.Equal(signer.sigs[0], signature) {
+				t.Fatal("the signer's signature was modified")
+			}
+		})
+	}
+}
+
+// The signature carries no recovery id once v is dropped, so the owner check
+// has to try both. The two group key ids below need one each.
+func TestDeriveGroupKeyRecoversEitherParity(t *testing.T) {
+	signer, ref := owner(t)
+	other := ref
+	other.GroupKeyID[15] = 0
+
+	var parities []byte
+	for _, r := range []GroupKeyRef{ref, other} {
+		sig, err := signer.SignHash(groupKeyDigest(r))
+		if err != nil {
+			t.Fatal(err)
+		}
+		parities = append(parities, sig[64])
+		if _, err := DeriveGroupKey(&replaySigner{sigs: [][]byte{sig[:64]}}, r); err != nil {
+			t.Fatalf("recovery id %d: %v", sig[64], err)
+		}
+	}
+	if parities[0] == parities[1] {
+		t.Fatalf("both signatures have recovery id %d: pick another group key id", parities[0])
+	}
+}
+
+// offCurveR returns an r in [1, n-1] that is not the x coordinate of a point.
+func offCurveR(t *testing.T) []byte {
+	t.Helper()
+	for i := uint16(1); i < 256; i++ {
+		var x, y secp256k1.FieldVal
+		if !secp256k1.DecompressY(x.SetInt(i), false, &y) {
+			r := make([]byte, 32)
+			r[31] = byte(i)
+			return r
+		}
+	}
+	t.Fatal("no small x is off the curve")
+	return nil
+}
+
+func TestDeriveGroupKeyRefusesSignatures(t *testing.T) {
+	var vectorKey groupKeyVector
+	vector(t, "groupKey", &vectorKey)
+	recorded, err := ParseCommitment(vectorKey.Commitment)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sig, ref := ownerSignature(t)
+	order := secp256k1.Params().N
+	overflow := new(big.Int).Add(order, big.NewInt(1)).Bytes()
+	zero := make([]byte, 32)
+	one := append(make([]byte, 31), 1)
+	r, s := sig[:32], sig[32:64]
+	join := func(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
+
+	stranger, err := secp256k1.GeneratePrivateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	strangerSig, err := (&walletSigner{key: stranger}).SignHash(groupKeyDigest(ref))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name string
+		sig  []byte
+		opts []DeriveOption
+		code Code
+	}{
+		{"4 bytes", sig[:4], nil, CodeInvalidSignature},
+		{"63 bytes", sig[:63], nil, CodeInvalidSignature},
+		{"66 bytes", join(sig, []byte{0}), nil, CodeInvalidSignature},
+		{"129 bytes", join(sig, sig[:64]), nil, CodeInvalidSignature},
+		{"empty", nil, nil, CodeInvalidSignature},
+		{"r is 0", join(zero, s), nil, CodeInvalidSignature},
+		{"r is n", join(order.Bytes(), s), nil, CodeInvalidSignature},
+		{"r is n+1", join(overflow, s), nil, CodeInvalidSignature},
+		{"s is 0", join(r, zero), nil, CodeInvalidSignature},
+		{"s is n", join(r, order.Bytes()), nil, CodeInvalidSignature},
+		{"s is n+1", join(r, overflow), nil, CodeInvalidSignature},
+		{"r is not on the curve", join(offCurveR(t), one), nil, CodeInvalidSignature},
+		{"another wallet", strangerSig, nil, CodeWrongSigner},
+		{"another wallet, checked before the commitment", strangerSig, []DeriveOption{WithCommitment(recorded)}, CodeWrongSigner},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := DeriveGroupKey(&replaySigner{sigs: [][]byte{tc.sig}}, ref, tc.opts...)
+			secrets := []string{hex.EncodeToString(r), hex.EncodeToString(s)}
+			if len(tc.sig) >= 64 {
+				secrets = append(secrets, hex.EncodeToString(tc.sig[:32]), hex.EncodeToString(tc.sig[32:64]))
+			}
+			assertRefused(t, err, tc.code, secrets...)
+		})
+	}
+}
+
+func TestDeriveGroupKeyRefusesNonDeterministicSigner(t *testing.T) {
+	sig, ref := ownerSignature(t)
+	cases := map[string][][]byte{
+		"another encoding of the same signature": {sig, sig[:64]},
+		"the high-s twin":                        {sig, highS(sig)},
+		"two answers that are not signatures":    {{1, 2, 3, 4}, {5, 6, 7, 8}},
+	}
+	for name, answers := range cases {
+		t.Run(name, func(t *testing.T) {
+			signer := &replaySigner{sigs: answers}
+			_, err := DeriveGroupKey(signer, ref)
+			assertRefused(t, err, CodeNonDeterministicSigner, hex.EncodeToString(sig[:32]), hex.EncodeToString(sig[32:64]))
+			if signer.calls != 2 {
+				t.Fatalf("signed %d times, want 2", signer.calls)
+			}
+		})
+	}
+}
+
+func TestDeriveGroupKeyRefusesAnotherCommitment(t *testing.T) {
+	signer, ref := owner(t)
+	other := ref
+	other.GroupKeyID[15] = 0
+	otherKey, err := DeriveGroupKey(signer, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := DeriveGroupKey(signer, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = DeriveGroupKey(signer, ref, WithCommitment(otherKey.Commitment()))
+	assertRefused(t, err, CodeCommitmentMismatch, keyHex(key)[2:], keyHex(otherKey)[2:])
+}
+
+func TestDeriveGroupKeyReturnsSignerError(t *testing.T) {
+	sig, ref := ownerSignature(t)
+	errSigner := errors.New("wallet locked")
+	for failOn := 1; failOn <= 2; failOn++ {
+		calls := 0
+		signer := SignerFunc(func([]byte) ([]byte, error) {
+			calls++
+			if calls == failOn {
+				return nil, errSigner
+			}
+			return sig, nil
+		})
+		if _, err := DeriveGroupKey(signer, ref); err != errSigner { //nolint:errorlint // the signer's error must come back as the same value
+			t.Fatalf("signer failing on call %d: got %v, want the signer's error", failOn, err)
+		}
+	}
+}
+
+func TestDeriveGroupKeyKeepsItsOwnDigest(t *testing.T) {
+	var want groupKeyVector
+	vector(t, "groupKey", &want)
+	wallet, ref := owner(t)
+	signer := SignerFunc(func(hash []byte) ([]byte, error) {
+		sig, err := wallet.SignHash(hash)
+		clear(hash)
+		return sig, err
+	})
+	key, err := DeriveGroupKey(signer, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertKey(t, key, want.GroupKey, want.Commitment)
+}
+
+func TestDeriveGroupKeyIgnoresNilOption(t *testing.T) {
+	signer, ref := owner(t)
+	if _, err := DeriveGroupKey(signer, ref, nil); err != nil {
+		t.Fatal(err)
+	}
+}

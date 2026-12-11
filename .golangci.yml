@@ -1,0 +1,38 @@
+version: "2"
+
+linters:
+  enable:
+    - gocritic
+    - errorlint
+    - misspell
+    - errname
+    - forbidigo
+    - revive
+    - godoclint
+  settings:
+    godoclint:
+      default: none
+      enable:
+        - require-doc
+    forbidigo:
+      forbid:
+        - pattern: '^panic$'
+          msg: "panic should not be used in library code; return error instead"
+        - pattern: '^log\.Fatal'
+          msg: "log.Fatal* exits the process; return error instead"
+        - pattern: '^os\.Exit'
+          msg: "os.Exit should not be used in library code"
+      analyze-types: false
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+  exclusions:
+    rules:
+      - path: _test\.go$
+        linters:
+          - forbidigo
+          - godoclint
+formatters:
+  enable:
+    - gofumpt
