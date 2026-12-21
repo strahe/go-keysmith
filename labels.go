@@ -130,10 +130,6 @@ func (l PieceLabels) ClaimLabels() ClaimLabels {
 	return l.AppMetadata()
 }
 
-func (l ClaimLabels) asPieceLabels() (PieceLabels, error) {
-	return l.parse(true)
-}
-
 func (l ClaimLabels) parse(claim bool) (PieceLabels, error) {
 	id, err := l.readID(claim)
 	if err != nil {

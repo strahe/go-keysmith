@@ -43,7 +43,7 @@ func TestNewPieceLabelsPreservesZeroOwner(t *testing.T) {
 	if !labels.HasOwner() || raw[labelOwner] != ref.Owner.String() || raw[labelSalt] != salt.String() {
 		t.Fatal("new labels lost the zero owner or changed the supplied salt")
 	}
-	if got, err := raw.asPieceLabels(); err != nil || got != labels {
+	if got, err := raw.parse(true); err != nil || got != labels {
 		t.Fatalf("claim labels failed to round trip: %v", err)
 	}
 	for _, empty := range []any{nil, "", false, 0} {
@@ -63,7 +63,7 @@ func TestClaimLabelVersion(t *testing.T) {
 		} else {
 			raw[labelVersion] = version
 		}
-		got, err := raw.asPieceLabels()
+		got, err := raw.parse(true)
 		if err != nil || got != labels {
 			t.Fatalf("claim version %v: %v", version, err)
 		}
@@ -76,7 +76,7 @@ func TestClaimLabelVersion(t *testing.T) {
 		if version == 1 || version == "1" {
 			want = CodeFormat1
 		}
-		_, err := raw.asPieceLabels()
+		_, err := raw.parse(true)
 		assertRefused(t, err, want)
 	}
 	_, err := (ClaimLabels{format1GroupKey: "legacy"}).id()
@@ -94,6 +94,6 @@ func TestClaimLabelChecksReadOnlyRequiredFields(t *testing.T) {
 	}
 	_, err := raw.salt()
 	assertRefused(t, err, CodeMalformed)
-	_, err = raw.asPieceLabels()
+	_, err = raw.parse(true)
 	assertRefused(t, err, CodeBadGroup)
 }

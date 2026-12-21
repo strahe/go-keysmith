@@ -19,6 +19,7 @@ go-keysmith implements format 2 as defined by `@filoz/keysmith` 0.3.1 ([synapse-
 - This is checked against upstream's test vectors, pinned by hash in [`testdata`](testdata).
 - The keys derived for format 2 do not change between releases, and whatever a tagged release reads, later releases read too.
 - Passwords use Unicode 17 NFC on all supported Go versions. To recover an older key, pass `WithPassword(original)` and `WithCommitment(recorded)`. If the commitment is unavailable, use `WithPassword(original)` with `WithLegacyUnicode15()` only for Unicode 15 recovery and authenticate existing ciphertext before trusting the result.
+- A grant's optional informational fields use scalar map keys, including `ByteStringKey` for binary keys. The decoder accepts up to 64 nesting levels and 131,072 entries per container. Keep extension names distinct from grant fields for round trips through TypeScript.
 - Data written by keysmith 0.1.0 (format 1) is refused, and so is a piece written by keysmith 0.2 under a group path that 0.3.0 no longer allows.
 
 ## Install
@@ -69,17 +70,21 @@ A `Grant` wraps a key for one recipient. A `ClaimChain` authorizes the recipient
 
 A root key covers all its pieces, including ungrouped ones. The key for `team` can read and write within that group and its descendants. A single piece key can only read the piece identified by its salt.
 
+See the [sharing example](sharing_example_test.go) for a complete exchange using local wallets.
+
 ## Fetch a restricted piece
 
 When a delegation narrows a group to one piece, checking that the piece belongs to the group requires its envelope labels.
 
-1. Call `InspectDelivery` with the recipient's address and the delivery bytes. Check the expected owner, group key id and network. `UncheckedLinks` lists the links that still need labels.
-2. If the chain has not expired, call its `AuthorizationHeader` method with the recipient's signer and the requested binary CID. Send the resulting `FOC-Grant` value in the provider's `Authorization` header. Keep the delivery private.
-3. Read the labels from the downloaded envelope. Pass them in `OpenOptions.Piece` to `OpenDelivery` with the recipient's private key and the delivery bytes. Call `OpenPiece` on the returned key and authenticate the contents by decrypting the envelope.
+1. Call `InspectDelivery` with the recipient's address, the delivery bytes and the current time. Check the expected owner, group key id and network. `UncheckedLinks` lists the links that still need labels.
+2. If the chain has not expired, call its `AuthorizationHeader` method with the recipient's signer and the requested binary CID. Send the resulting `FOC-Grant` value in the `Authorization` header. Keep the delivery private.
+3. Parse the downloaded envelope's labels with `ParsePieceLabels`. Call `OpenDelivery` with the recipient's private key, the delivery bytes and `OpenOptions{Piece: labels.ClaimLabels()}`. Use `opened.Key.OpenPiece(labels)` to derive the key for authenticated FEE decryption.
 
 Use a single CID for ordinary downloads. `ScopeAuthorizationHeader` lets anyone who sees the header fetch **every piece the chain covers** until it expires. Use it only when the recipient may read the entire scope.
 
 ## Security
+
+Use `OpenPieceWithLegacyZeroOwner` only for recovering old local data where the zero address meant no owner. Authorization distinguishes the zero address from an absent owner.
 
 The [package documentation](https://pkg.go.dev/github.com/strahe/go-keysmith) states what the package requires of a caller.
 
@@ -94,5 +99,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
+
+Unicode data is distributed under the [Unicode License](LICENSE-UNICODE).
 
 go-keysmith is a port of [`@filoz/keysmith`](https://github.com/FilOzone/synapse-sdk/tree/master/packages/keysmith) from FilOzone/synapse-sdk, Copyright (c) its authors and contributors, licensed under Apache-2.0 OR MIT. `testdata/vectors.json` and `testdata/claims-vectors.json` are unmodified copies from that package.

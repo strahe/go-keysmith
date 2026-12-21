@@ -207,14 +207,32 @@ func (k *HeldKey) keyBelow(node Node, piece ClaimLabels) (*HeldKey, error) {
 		}
 		return hold(k.desc, key), nil
 	}
-	labels, err := piece.asPieceLabels()
+	owner, present, err := piece.owner()
 	if err != nil {
 		return nil, err
 	}
-	if labels.Salt != salt {
+	if present && owner != k.desc.Ref.Owner {
+		return nil, refuse(CodeNotCovered, "piece owned by another wallet")
+	}
+	id, err := piece.id()
+	if err != nil {
+		return nil, err
+	}
+	if id != k.desc.Ref.GroupKeyID {
+		return nil, refuse(CodeNotCovered, "piece belongs to another group key")
+	}
+	actual, err := piece.salt()
+	if err != nil {
+		return nil, err
+	}
+	if actual != salt {
 		return nil, refuse(CodePieceMismatch, "the labels name a different piece")
 	}
-	key, err := k.OpenPiece(labels)
+	group, err := piece.group()
+	if err != nil {
+		return nil, err
+	}
+	key, err := k.OpenPiece(NewPieceLabels(k.desc.Ref, actual, group))
 	if err != nil {
 		return nil, err
 	}

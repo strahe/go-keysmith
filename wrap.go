@@ -131,7 +131,7 @@ func (g Grant) Unwrap(privateKey []byte) (*HeldKey, error) {
 	defer sk.Zero()
 	ephemeral, err := parsePoint(g.EphemeralKey[:])
 	if err != nil {
-		return nil, err
+		return nil, refuseWithCause(CodeMalformed, "invalid ephemeral key in grant", err)
 	}
 	aead, err := wrapCipher(sk, ephemeral, g.EphemeralKey[:], sk.PubKey().SerializeUncompressed())
 	if err != nil {

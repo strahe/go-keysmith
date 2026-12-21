@@ -155,3 +155,49 @@ func TestDelegateGroupAndPiece(t *testing.T) {
 		t.Fatal("delegation changed a parent chain")
 	}
 }
+
+func TestClaimChainLimit(t *testing.T) {
+	signer, ref := owner(t)
+	k := ownerKey(t)
+	defer k.Destroy()
+	now := time.Unix(1700000000, 0)
+	spec := ClaimSpec{Bearer: ref.Owner, MaxDepth: MaxChainLength, Now: now}
+	chain, held, err := k.IssueClaim(t.Context(), signer, RootClaimOptions{ClaimSpec: spec, ChainID: 314, Expires: now.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Destroy()
+	for i := 1; i < MaxChainLength; i++ {
+		spec.MaxDepth--
+		var next *HeldKey
+		chain, next, err = held.Delegate(t.Context(), signer, chain, spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next.Destroy()
+	}
+	if _, err := chain.Verify(now, nil); err != nil {
+		t.Fatal(err)
+	}
+	spec.MaxDepth = 0
+	_, _, err = held.Delegate(t.Context(), signer, chain, spec)
+	assertRefused(t, err, CodeMalformed)
+}
+
+func TestClaimPieceLabelOrder(t *testing.T) {
+	signer, ref := owner(t)
+	k := ownerKey(t)
+	defer k.Destroy()
+	labels := NewPieceLabels(ref, Salt{1}, GroupPath{}).ClaimLabels()
+	opts := RootClaimOptions{ClaimSpec: ClaimSpec{Node: PieceNode(Salt{2}), Bearer: ref.Owner, Piece: labels, Now: time.Unix(100, 0)}, ChainID: 314, Expires: time.Unix(200, 0)}
+	labels[labelOwner] = (Address{}).String()
+	labels[labelGroup] = "INVALID"
+	_, _, err := k.IssueClaim(t.Context(), signer, opts)
+	assertRefused(t, err, CodeNotCovered)
+	labels[labelOwner] = ref.Owner.String()
+	_, _, err = k.IssueClaim(t.Context(), signer, opts)
+	assertRefused(t, err, CodePieceMismatch)
+	if signer.calls != 0 {
+		t.Fatal("invalid labels prompted a signature")
+	}
+}
