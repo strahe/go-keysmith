@@ -15,7 +15,7 @@ import (
 func TestNFCConformance(t *testing.T) {
 	dir := os.Getenv("KEYSMITH_UCD_DIR")
 	if dir == "" {
-		t.Skip("set KEYSMITH_UCD_DIR to the directory containing <version>/NormalizationTest.txt")
+		t.Skip("set KEYSMITH_UCD_DIR to the directory containing <version>/NormalizationTest.txt (absolute path recommended)")
 	}
 	for _, tc := range []struct {
 		version string

@@ -1,6 +1,7 @@
 //go:build ignore
 
-// Set KEYSMITH_UCD_DIR to the parent of 17.0.0, from https://www.unicode.org/Public/17.0.0/ucd/.
+// Set KEYSMITH_UCD_DIR to the parent of 17.0.0, preferably using an absolute path.
+// Get the data files from https://www.unicode.org/Public/17.0.0/ucd/.
 package main
 
 import (
