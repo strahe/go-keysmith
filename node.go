@@ -58,6 +58,29 @@ func (n Node) Salt() (Salt, bool) {
 	return n.salt, n.piece
 }
 
+// Reaches reports whether n covers a piece within the same group key.
+// A piece node checks only the salt, a group checks only the path, and the
+// root reaches every piece. It does not check the owner or group key id.
+func (n Node) Reaches(labels ClaimLabels) (bool, error) {
+	if n.piece {
+		salt, err := labels.salt()
+		return err == nil && n.covers(GroupPath{}, &salt), err
+	}
+	if n.IsRoot() {
+		return true, nil
+	}
+	group, err := labels.group()
+	return err == nil && n.covers(group, nil), err
+}
+
+func (n Node) covers(group GroupPath, salt *Salt) bool {
+	if n.piece {
+		return salt != nil && n.salt == *salt
+	}
+	_, ok := relative(n.group, group)
+	return ok
+}
+
 // String returns the canonical node text used in grants and claims.
 func (n Node) String() string {
 	if n.piece {
@@ -88,9 +111,4 @@ type Descriptor struct {
 // NewDescriptor identifies the node under ref.
 func NewDescriptor(ref GroupKeyRef, node Node) Descriptor {
 	return Descriptor{Ref: ref, Node: node}
-}
-
-// Holding returns the scope of the described key.
-func (d Descriptor) Holding() Node {
-	return d.Node
 }

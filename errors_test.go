@@ -1,6 +1,7 @@
 package keysmith
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -60,5 +61,29 @@ func TestErrorMatchesByCodeWhenWrapped(t *testing.T) {
 	var none *Error
 	if errors.Is(err, none) {
 		t.Fatal("errors.Is matches a nil *Error")
+	}
+}
+
+func TestClaimErrorContext(t *testing.T) {
+	for code, sentinel := range sentinels {
+		err := atLink(sentinel, 0)
+		assertRefused(t, err, code)
+		var e *Error
+		if !errors.As(err, &e) || e.LinkIndex == nil || *e.LinkIndex != 0 || sentinel.LinkIndex != nil {
+			t.Fatalf("%s: failed to distinguish the root link from an absent index", code)
+		}
+	}
+
+	const secret = "private label"
+	cause := fmt.Errorf("%s: %w", secret, ErrBadGroup)
+	err := atLink(refuseWithCause(CodeMalformed, "invalid claim", cause), 1)
+	assertRefused(t, err, CodeMalformed, secret)
+	var e *Error
+	if !errors.As(err, &e) || e.Cause != CodeBadGroup || e.LinkIndex == nil || *e.LinkIndex != 1 {
+		t.Fatal("missing claim error context")
+	}
+	data, jsonErr := json.Marshal(err)
+	if jsonErr != nil || strings.Contains(string(data), secret) || strings.Contains(fmt.Sprintf("%#v", err), secret) {
+		t.Fatal("claim error retained the original message")
 	}
 }

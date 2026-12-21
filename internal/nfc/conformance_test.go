@@ -1,6 +1,8 @@
-package keysmith
+package nfc
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -25,7 +27,15 @@ func TestNFCConformance(t *testing.T) {
 	} {
 		t.Run(tc.version, func(t *testing.T) {
 			path := filepath.Join(dir, tc.version, "NormalizationTest.txt")
-			checkNFCConformance(t, readVectorFile(t, path, tc.sha256), tc.legacy)
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum := sha256.Sum256(data)
+			if got := hex.EncodeToString(sum[:]); got != tc.sha256 {
+				t.Fatalf("%s: sha256 %s, want %s", path, got, tc.sha256)
+			}
+			checkNFCConformance(t, data, tc.legacy)
 		})
 	}
 }
@@ -69,7 +79,7 @@ func checkNFCConformance(t *testing.T, data []byte, legacy bool) {
 			if i >= 3 {
 				want = cols[3]
 			}
-			if got := string(normalizeNFC([]byte(input), legacy)); got != want {
+			if got := string(Normalize([]byte(input), legacy)); got != want {
 				t.Fatalf("line %d c%d: NFC(%U) = %U, want %U", line, i+1, []rune(input), []rune(got), []rune(want))
 			}
 		}
@@ -78,7 +88,7 @@ func checkNFCConformance(t *testing.T, data []byte, legacy bool) {
 		if !utf8.ValidRune(r) || listed[r] {
 			continue
 		}
-		if got := string(normalizeNFC([]byte(string(r)), legacy)); got != string(r) {
+		if got := string(Normalize([]byte(string(r)), legacy)); got != string(r) {
 			t.Fatalf("NFC(%U) = %U, want unchanged", r, []rune(got))
 		}
 	}

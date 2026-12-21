@@ -57,6 +57,26 @@ func TestRootClaimAndExpiry(t *testing.T) {
 	assertClaimFailure(t, err, CodeCommitmentMismatch, 0)
 }
 
+func TestClaimBoundsBeforeSigning(t *testing.T) {
+	wallet, ref := owner(t)
+	root := ownerKey(t)
+	defer root.Destroy()
+	now := time.Unix(2, 0)
+	for _, opts := range []RootClaimOptions{
+		{ChainID: maxSafeInteger + 1, Expires: now.Add(time.Hour)},
+		{Expires: time.Unix(maxSafeInteger+1, 0)},
+		{Expires: time.Unix(-1, 0)},
+	} {
+		opts.Now = now
+		opts.Bearer = ref.Owner
+		_, _, err := root.IssueClaim(t.Context(), wallet, opts)
+		assertRefused(t, err, CodeMalformed)
+	}
+	if wallet.calls != 0 {
+		t.Fatal("invalid inputs reached the signer")
+	}
+}
+
 func TestDelegateGroupAndPiece(t *testing.T) {
 	signer, ref := owner(t)
 	root := ownerKey(t)

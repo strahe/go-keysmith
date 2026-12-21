@@ -2,6 +2,7 @@ package keysmith
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/hex"
 	"strings"
 
@@ -80,6 +81,16 @@ func fixedField(name, typ string, b []byte) signField {
 	f := signField{TypedField: TypedField{name, typ}, value: "0x" + hex.EncodeToString(b)}
 	copy(f.word[:], b)
 	return f
+}
+
+func uintField(name, typ string, v uint64) signField {
+	f := signField{TypedField: TypedField{name, typ}, value: v}
+	binary.BigEndian.PutUint64(f.word[24:], v)
+	return f
+}
+
+func textField(name, v string) signField {
+	return signField{TypedField: TypedField{name, "string"}, value: v, word: [32]byte(keccak256([]byte(v)))}
 }
 
 // Message returns the wallet request for deriving this group key.

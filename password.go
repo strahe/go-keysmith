@@ -5,6 +5,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
+
+	"github.com/strahe/go-keysmith/internal/nfc"
 )
 
 // Prepare both spellings from the original bytes before calling the signer.
@@ -20,14 +22,14 @@ func (o deriveOptions) passwordForms() (primary, fallback []byte, err error) {
 		return nil, nil, refuse(CodeMalformed, "a password must be non-empty, well-formed UTF-8")
 	}
 	if o.legacyUnicode15 {
-		if !legacyPasswordAllowed(o.password) {
+		if !nfc.LegacyAllowed(o.password) {
 			return nil, nil, refuse(CodeMalformed, "password exceeds the Unicode 15 recovery limit")
 		}
-		return normalizeNFC(o.password, true), nil, nil
+		return nfc.Normalize(o.password, true), nil, nil
 	}
-	primary = normalizeNFC(o.password, false)
-	if o.commitment != nil && legacyPasswordAllowed(o.password) {
-		fallback = normalizeNFC(o.password, true)
+	primary = nfc.Normalize(o.password, false)
+	if o.commitment != nil && nfc.LegacyAllowed(o.password) {
+		fallback = nfc.Normalize(o.password, true)
 		if bytes.Equal(primary, fallback) {
 			clear(fallback)
 			fallback = nil

@@ -41,7 +41,7 @@
 // chain before download. [OpenDelivery] completes any deferred checks and
 // unwraps the key. An expired delivery can still decrypt existing data.
 //
-// [PickGrant] selects the narrowest live claim covering a target. The final
+// [PickClaim] selects the narrowest live claim covering a target. The final
 // bearer uses [ClaimChain.AuthorizationHeader] to request one CID. A provider
 // decodes the header's base64url payload and calls [VerifyPresentation] with
 // the requested CID, the stored labels and the provider's network.
@@ -49,8 +49,9 @@
 // # Security
 //
 // By default [DeriveGroupKey] requests two signatures for a new key and
-// one with a recorded commitment. [WithVerifySigner] controls whether to
-// repeat the request. The owner and any supplied commitment are always checked.
+// one with a recorded commitment. [WithSignerDeterminismCheck] controls
+// whether to repeat the request. The owner and any supplied commitment
+// are always checked.
 //
 // See [Signer], [WithPassword], [GroupKey.NewPiece], [GroupKey.Destroy]
 // and [PieceKey] for the caller's responsibilities.

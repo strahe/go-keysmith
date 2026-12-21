@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+
+	"github.com/strahe/go-keysmith/internal/nfc"
 )
 
 type passwordResult struct {
@@ -44,10 +46,10 @@ func TestPasswordCompatibility(t *testing.T) {
 	for _, tc := range fixture.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			password := unhex(t, tc.Input)
-			if got := normalizeNFC(password, false); hex.EncodeToString(got) != tc.NFC17 {
+			if got := nfc.Normalize(password, false); hex.EncodeToString(got) != tc.NFC17 {
 				t.Fatal("Unicode 17 normalization differs from the historical result")
 			}
-			if got := normalizeNFC(password, true); hex.EncodeToString(got) != tc.NFC15 {
+			if got := nfc.Normalize(password, true); hex.EncodeToString(got) != tc.NFC15 {
 				t.Fatal("Unicode 15 normalization differs from the historical result")
 			}
 			current, legacy := fixture.Results[tc.NFC17], fixture.Results[tc.NFC15]

@@ -90,18 +90,18 @@ Use `OpenPieceWithLegacyZeroOwner` only for recovering old local data where the 
 
 The [package documentation](https://pkg.go.dev/github.com/strahe/go-keysmith) states what the package requires of a caller.
 
-To report a vulnerability, see [SECURITY.md](SECURITY.md).
+To report a vulnerability, see [SECURITY.md](https://github.com/strahe/go-keysmith/blob/main/.github/SECURITY.md).
 
 The vector files in `testdata` contain the well-known Anvil and Hardhat development private keys of accounts 0 to 4. They are public: never use them for anything of value.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](https://github.com/strahe/go-keysmith/blob/main/.github/CONTRIBUTING.md).
 
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
 
-Unicode data is distributed under the [Unicode License](LICENSE-UNICODE).
+Unicode data is distributed under the [Unicode License](internal/nfc/LICENSE-UNICODE).
 
 go-keysmith is a port of [`@filoz/keysmith`](https://github.com/FilOzone/synapse-sdk/tree/master/packages/keysmith) from FilOzone/synapse-sdk, Copyright (c) its authors and contributors, licensed under Apache-2.0 OR MIT. `testdata/vectors.json` and `testdata/claims-vectors.json` are unmodified copies from that package.

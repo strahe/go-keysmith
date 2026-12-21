@@ -1,16 +1,15 @@
 package keysmith
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
-	"strings"
 )
 
 const (
-	infoGroup = "foc/acl/group/v2"
 	infoPiece = "foc/acl/piece/v2"
 
 	redactedPieceKey = "PieceKey(redacted)"
@@ -68,6 +67,23 @@ func (k *GroupKey) NewPiece(group GroupPath) (PieceKey, PieceLabels, error) {
 	return k.Holding().NewPiece(group)
 }
 
+// NewPiece selects a fresh salt and derives a key for one encryption.
+// The zero group defaults to the held group. Piece grants are read-only.
+func (k *HeldKey) NewPiece(group GroupPath) (PieceKey, PieceLabels, error) {
+	if _, piece := k.desc.Node.Salt(); piece {
+		return nil, PieceLabels{}, refuse(CodeNotCovered, "a piece key cannot write another piece")
+	}
+	if group.IsZero() {
+		group, _ = k.desc.Node.Group()
+	}
+	labels := NewPieceLabels(k.desc.Ref, NewSalt(), group)
+	key, err := k.OpenPiece(labels)
+	if err != nil {
+		return nil, PieceLabels{}, err
+	}
+	return key, labels, nil
+}
+
 // OpenPiece returns the key of the piece that labels describe.
 //
 // It returns [ErrNotCovered] if the labels name another group key id, or
@@ -84,6 +100,40 @@ func (k *GroupKey) OpenPieceWithLegacyZeroOwner(labels PieceLabels) (PieceKey, e
 	return k.OpenPiece(labels)
 }
 
+// OpenPiece derives a key only for labels covered by this holding.
+func (k *HeldKey) OpenPiece(labels PieceLabels) (PieceKey, error) {
+	var piece PieceKey
+	err := k.secret.withKey(func(key []byte) (err error) {
+		if labels.GroupKeyID != k.desc.Ref.GroupKeyID || labels.HasOwner() && labels.Owner != k.desc.Ref.Owner {
+			return refuse(CodeNotCovered, "the piece belongs to another owner or group key")
+		}
+		piece, err = k.desc.Node.OpenPiece(key, labels)
+		return err
+	})
+	return piece, err
+}
+
+// OpenPiece resolves a bare node key without owner or group key ID checks.
+// Use [HeldKey.OpenPiece] whenever the descriptor is available.
+func (n Node) OpenPiece(key []byte, labels PieceLabels) (PieceKey, error) {
+	if len(key) != keySize {
+		return nil, refuse(CodeMalformed, "a node key must be 32 bytes")
+	}
+	if salt, ok := n.Salt(); ok {
+		if salt != labels.Salt {
+			return nil, refuse(CodePieceMismatch, "the key names another piece")
+		}
+		return bytes.Clone(key), nil
+	}
+	group, _ := n.Group()
+	path, ok := relative(group, labels.Group)
+	if !ok {
+		return nil, refuse(CodeNotCovered, "the held group does not contain the piece")
+	}
+	labels.Group = path
+	return pieceKey(key, labels)
+}
+
 func pieceKey(groupKey []byte, labels PieceLabels) (PieceKey, error) {
 	node, err := groupNode(groupKey, labels.Group)
 	if err != nil {
@@ -95,22 +145,14 @@ func pieceKey(groupKey []byte, labels PieceLabels) (PieceKey, error) {
 	return DerivePieceKey(node, labels.Salt[:])
 }
 
-// groupNode returns the key of group: groupKey itself for the zero group,
-// otherwise a new key derived one name at a time.
-func groupNode(groupKey []byte, group GroupPath) ([]byte, error) {
-	node := groupKey
-	if group.IsZero() {
-		return node, nil
-	}
-	for name := range strings.SplitSeq(group.path, "/") {
-		next, err := deriveKey(node, nil, infoGroup+name, keySize)
-		if &node[0] != &groupKey[0] {
-			clear(node)
-		}
+// Resolver returns a callback for the app_metadata of an FEE envelope.
+// Authenticate the ciphertext before trusting its metadata.
+func (k *HeldKey) Resolver() func(map[string]any) (PieceKey, error) {
+	return func(meta map[string]any) (PieceKey, error) {
+		l, err := ParsePieceLabels(meta)
 		if err != nil {
 			return nil, err
 		}
-		node = next
+		return k.OpenPiece(l)
 	}
-	return node, nil
 }

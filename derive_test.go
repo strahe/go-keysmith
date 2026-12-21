@@ -106,13 +106,6 @@ func assertKey(t *testing.T, k *GroupKey, wantKey, wantCommitment string) {
 	}
 }
 
-func TestDomainSeparator(t *testing.T) {
-	const want = "600ac060fc1e8108d7641090bc17bbfedcd465fe84f93ac6b0ef67c29f491b92"
-	if got := hex.EncodeToString(domainSeparator); got != want {
-		t.Fatalf("domain separator %s, want %s", got, want)
-	}
-}
-
 func TestDeriveGroupKeyVector(t *testing.T) {
 	var want groupKeyVector
 	vector(t, "groupKey", &want)
@@ -142,6 +135,33 @@ func TestDeriveGroupKeyVector(t *testing.T) {
 	assertKey(t, reopened, want.GroupKey, want.Commitment)
 	if signer.calls != 3 {
 		t.Fatalf("a recorded commitment signed %d times, want 1", signer.calls-2)
+	}
+}
+
+func TestGroupNodeVector(t *testing.T) {
+	var want struct {
+		Path string `json:"path"`
+		Key  string `json:"key"`
+	}
+	vector(t, "group", &want)
+	key := ownerKey(t)
+
+	path := mustGroup(t, want.Path)
+	held, err := key.DeriveGroup(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Destroy()
+	if desc := held.Descriptor(); desc.Ref != key.Ref() || desc.Node != GroupNode(path) {
+		t.Fatal("unexpected holding")
+	}
+	node, err := held.KeyBytes()
+	defer clear(node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := "0x" + hex.EncodeToString(node); got != want.Key {
+		t.Fatalf("key of group %s is %s, want %s", want.Path, got, want.Key)
 	}
 }
 
@@ -363,6 +383,7 @@ func TestDeriveGroupKeyRefusesSignatures(t *testing.T) {
 		{"s is n+1", join(r, overflow), nil, CodeInvalidSignature},
 		{"r is not on the curve", join(offCurveR(t), one), nil, CodeInvalidSignature},
 		{"another wallet", strangerSig, nil, CodeWrongSigner},
+		{"another wallet with determinism check disabled", strangerSig, []DeriveOption{WithSignerDeterminismCheck(false)}, CodeWrongSigner},
 		{"another wallet, checked before the commitment", strangerSig, []DeriveOption{WithCommitment(recorded)}, CodeWrongSigner},
 	}
 	for _, tc := range cases {
@@ -374,6 +395,38 @@ func TestDeriveGroupKeyRefusesSignatures(t *testing.T) {
 			}
 			assertRefused(t, err, tc.code, secrets...)
 		})
+	}
+}
+
+func TestSignerChecksAndCancellation(t *testing.T) {
+	wallet, ref := owner(t)
+	first, err := DeriveGroupKey(t.Context(), wallet, ref, WithSignerDeterminismCheck(false))
+	if err != nil || wallet.calls != 1 {
+		t.Fatalf("single prompt: %d %v", wallet.calls, err)
+	}
+	wallet.calls = 0
+	_, err = DeriveGroupKey(t.Context(), wallet, ref, WithCommitment(first.Commitment()), WithSignerDeterminismCheck(true))
+	if err != nil || wallet.calls != 2 {
+		t.Fatalf("double prompt: %d %v", wallet.calls, err)
+	}
+	_, err = DeriveGroupKey(t.Context(), wallet, ref, WithCommitment(Commitment{}), WithSignerDeterminismCheck(false))
+	assertRefused(t, err, CodeCommitmentMismatch)
+
+	for _, before := range []bool{true, false} {
+		ctx, cancel := context.WithCancel(t.Context())
+		if before {
+			cancel()
+		}
+		wallet.calls = 0
+		signer := SignerFunc(func(ctx context.Context, req SignRequest) ([]byte, error) {
+			cancel()
+			return wallet.Sign(ctx, req)
+		})
+		key, err := DeriveGroupKey(ctx, signer, ref, WithCommitment(Commitment{}), WithPassword([]byte("\U000105d2\u0307")))
+		cancel()
+		if key != nil || !errors.Is(err, context.Canceled) || before && wallet.calls != 0 || !before && wallet.calls != 1 {
+			t.Fatalf("before=%t, calls=%d, err=%v", before, wallet.calls, err)
+		}
 	}
 }
 

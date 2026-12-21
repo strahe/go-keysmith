@@ -19,9 +19,8 @@ func (k ByteStringKey) MarshalCBOR() ([]byte, error) {
 }
 
 const (
-	maxSafeInteger = 1<<53 - 1
-	maxCBORDepth   = 64
-	maxCBORItems   = 128 * 1024
+	maxCBORDepth = 64
+	maxCBORItems = 128 * 1024
 )
 
 var (
@@ -59,6 +58,14 @@ func checkCanonicalCBOR(data []byte, raw any) (any, error) {
 	return v, nil
 }
 
+func canonicalContainer(data []byte, v any) bool {
+	if cborEncErr != nil {
+		return false
+	}
+	b, err := cborEnc.Marshal(v)
+	return err == nil && bytes.Equal(b, data)
+}
+
 func canonicalCBOR(raw any) ([]byte, any, error) {
 	v, ok := cborValue(raw, 0)
 	if !ok || cborEncErr != nil {
@@ -70,6 +77,8 @@ func canonicalCBOR(raw any) ([]byte, any, error) {
 	}
 	return data, v, nil
 }
+
+type checkedField []byte
 
 func cborValue(v any, depth int) (any, bool) {
 	switch v := v.(type) {

@@ -71,3 +71,42 @@ func TestVectorFilesAreUnmodified(t *testing.T) {
 	loadVectors(t)
 	readVectorFile(t, claimsVectorsFile, claimsVectorsHash)
 }
+
+func TestVectorRefusals(t *testing.T) {
+	var refused []struct {
+		What       string         `json:"what"`
+		Metadata   map[string]any `json:"metadata"`
+		Commitment string         `json:"commitment"`
+		CBOR       string         `json:"cbor"`
+	}
+	vector(t, "refused", &refused)
+	want := map[string]Code{
+		"A grant from keysmith 0.1.0 (v 1)":                         CodeFormat1,
+		"A grant whose v is the float 2.0, not the integer 2":       CodeMalformed,
+		"A grant whose map keys are not in the deterministic order": CodeMalformed,
+		"An envelope from keysmith 0.1.0 (foc/v 1)":                 CodeFormat1,
+		"A group key commitment from keysmith 0.1.0 (v1.)":          CodeFormat1,
+		"An envelope whose foc/salt is not 16 bytes":                CodeMalformed,
+	}
+	seen := 0
+	for _, r := range refused {
+		code, ok := want[r.What]
+		if !ok {
+			t.Fatalf("unknown rejection case %q", r.What)
+		}
+		seen++
+		var err error
+		switch {
+		case r.CBOR != "":
+			_, err = ParseGrant(unhex(t, r.CBOR))
+		case r.Commitment != "":
+			_, err = ParseCommitment(r.Commitment)
+		default:
+			_, err = ParsePieceLabels(r.Metadata)
+		}
+		assertRefused(t, err, code)
+	}
+	if seen != len(want) {
+		t.Fatalf("found %d of %d refusals in %s", seen, len(want), vectorsFile)
+	}
+}

@@ -2,10 +2,17 @@ package keysmith
 
 import (
 	"context"
-	"errors"
+	"encoding/hex"
 	"reflect"
 	"testing"
 )
+
+func TestDomainSeparator(t *testing.T) {
+	const want = "600ac060fc1e8108d7641090bc17bbfedcd465fe84f93ac6b0ef67c29f491b92"
+	if got := hex.EncodeToString(domainSeparator); got != want {
+		t.Fatalf("domain separator %s, want %s", got, want)
+	}
+}
 
 func TestGroupKeyWalletRequest(t *testing.T) {
 	_, ref := owner(t)
@@ -36,36 +43,4 @@ func TestGroupKeyWalletRequest(t *testing.T) {
 	assertRefused(t, err, CodeMalformed)
 	_, err = ComputeCommitment(k.secret.key[:31])
 	assertRefused(t, err, CodeMalformed)
-}
-
-func TestSignerChecksAndCancellation(t *testing.T) {
-	wallet, ref := owner(t)
-	first, err := DeriveGroupKey(t.Context(), wallet, ref, WithVerifySigner(false))
-	if err != nil || wallet.calls != 1 {
-		t.Fatalf("single prompt: %d %v", wallet.calls, err)
-	}
-	wallet.calls = 0
-	_, err = DeriveGroupKey(t.Context(), wallet, ref, WithCommitment(first.Commitment()), WithVerifySigner(true))
-	if err != nil || wallet.calls != 2 {
-		t.Fatalf("double prompt: %d %v", wallet.calls, err)
-	}
-	_, err = DeriveGroupKey(t.Context(), wallet, ref, WithCommitment(Commitment{}), WithVerifySigner(false))
-	assertRefused(t, err, CodeCommitmentMismatch)
-
-	for _, before := range []bool{true, false} {
-		ctx, cancel := context.WithCancel(t.Context())
-		if before {
-			cancel()
-		}
-		wallet.calls = 0
-		signer := SignerFunc(func(ctx context.Context, req SignRequest) ([]byte, error) {
-			cancel()
-			return wallet.Sign(ctx, req)
-		})
-		key, err := DeriveGroupKey(ctx, signer, ref, WithCommitment(Commitment{}), WithPassword([]byte("\U000105d2\u0307")))
-		cancel()
-		if key != nil || !errors.Is(err, context.Canceled) || before && wallet.calls != 0 || !before && wallet.calls != 1 {
-			t.Fatalf("before=%t, calls=%d, err=%v", before, wallet.calls, err)
-		}
-	}
 }
