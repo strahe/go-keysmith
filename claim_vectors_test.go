@@ -100,3 +100,106 @@ func TestClaimBoundsBeforeSigning(t *testing.T) {
 		t.Fatal("invalid inputs reached the signer")
 	}
 }
+
+func TestPresentationVectors(t *testing.T) {
+	var file struct {
+		Cases []struct {
+			Name         string
+			Presentation string
+			PieceCID     string
+			Labels       ClaimLabels
+			ChainID      uint64 `json:"chainId,string"`
+			Now          int64
+			Expect       struct {
+				Result, Node, Bearer string
+				Code                 Code
+			}
+		}
+	}
+	readClaimVectors(t, &file)
+	allowed, refused := 0, 0
+	for _, c := range file.Cases {
+		switch c.Expect.Result {
+		case "served":
+			allowed++
+		case "refused":
+			refused++
+		default:
+			t.Fatal("unrecognized expectation")
+		}
+		t.Run(c.Name, func(t *testing.T) {
+			data := unhex(t, c.Presentation)
+			claim, err := VerifyPresentation(data, VerifyOptions{
+				PieceCID: unhex(t, c.PieceCID), Piece: c.Labels, ChainID: c.ChainID, Now: time.Unix(c.Now, 0),
+			})
+			if c.Expect.Result == "refused" {
+				assertRefused(t, err, c.Expect.Code)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			bearer, err := ParseAddress(c.Expect.Bearer)
+			if err != nil || claim.Node.String() != c.Expect.Node || claim.Bearer != bearer {
+				t.Fatal("unexpected verified claim")
+			}
+			p, err := ParsePresentation(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire, err := p.MarshalBinary()
+			if err != nil || !bytes.Equal(wire, data) {
+				t.Fatalf("changed presentation: %v", err)
+			}
+		})
+	}
+	if allowed != 16 || refused != 57 {
+		t.Fatalf("upstream cases: %d served, %d refused", allowed, refused)
+	}
+}
+
+func TestAuthorizationHeaderVector(t *testing.T) {
+	var v claimVectors
+	readClaimVectors(t, &v)
+	var samples struct {
+		Examples struct{ E1 struct{ Header string } }
+	}
+	readClaimVectors(t, &samples)
+	c := v.example(t)
+	b := v.wallet(t, "B")
+	msg := v.Digests[2].Message
+	cid := unhex(t, msg.PieceCID)
+	expires, now := time.Unix(msg.Expires, 0), time.Unix(v.Now, 0)
+	req, err := c.SignPieceRequest(t.Context(), b, cid, expires, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.checkDigest(t, 2, c.requestMessage(cid, msg.Expires), req.Signature)
+	header, err := c.AuthorizationHeader(t.Context(), b, cid, HeaderOptions{Now: now, ExpiresIn: expires.Sub(now)})
+	if err != nil || "Authorization: "+header != samples.Examples.E1.Header {
+		t.Fatalf("header differs from e1: %v", err)
+	}
+}
+
+func TestVerifyPresentationOwnerPresence(t *testing.T) {
+	chain, signer, opts := requestExample(t)
+	header, err := chain.AuthorizationHeader(t.Context(), signer, opts.PieceCID, HeaderOptions{Now: opts.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := parseRequestHeader(t, header)
+	for _, tc := range []struct {
+		owner any
+		code  Code
+	}{
+		{nil, ""}, {false, ""}, {(Address{}).String(), CodeNotCovered}, {(Address{1}).String(), CodeNotCovered}, {"invalid", CodeMalformed}, {chain.Ref.Owner.String(), ""},
+	} {
+		opts.Piece[labelOwner] = tc.owner
+		_, err := VerifyPresentation(data, opts)
+		if tc.code != "" {
+			assertRefused(t, err, tc.code)
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
