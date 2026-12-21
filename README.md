@@ -66,11 +66,12 @@ Supported:
 - deriving a group key, with an optional password;
 - deriving piece keys, directly under the group key or under a group path;
 - writing and reading piece labels and data set metadata;
-- wrapping and unwrapping root, group and piece keys for other wallets.
+- wrapping and unwrapping root, group and piece keys for other wallets;
+- issuing, delegating, verifying and selecting read claims.
 
 Not supported:
 
-- read credentials (claims);
+- read request headers and delivery credentials;
 - smart contract wallets, signers with randomized nonces, and wallets that support only personal message signing.
 
 ## Security
