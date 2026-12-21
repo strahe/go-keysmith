@@ -26,12 +26,13 @@
 //
 // # Reading
 //
-// Read the group key's id and commitment from the data set metadata with
-// [GroupKeyIDOf] and [CommitmentOf], and derive the group key again with
-// [WithCommitment]. For a password-protected key, supply the original bytes
-// with [WithPassword]. See [WithLegacyUnicode15] for recovery without a
-// recorded commitment. Pass the app_metadata header of a piece's envelope
-// to [ParsePieceLabels], then call [GroupKey.OpenPiece] for the piece's key.
+// Pass the envelope's app_metadata to [ParsePieceLabels]. Derive the group
+// key again with the expected owner and the group key id from the labels.
+// If [GroupKeyIDOf] returns that same id, pass the trusted commitment from
+// [CommitmentOf] to [WithCommitment] when available. For a password-protected
+// key, supply the original bytes with [WithPassword]. See [WithLegacyUnicode15]
+// for recovery without a recorded commitment. Call [GroupKey.OpenPiece] for
+// the piece's key and authenticate the ciphertext with FEE.
 //
 // # Sharing and read authorization
 //

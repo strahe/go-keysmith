@@ -37,3 +37,4 @@ clean:
 test-interop:
 	cd interop/typescript && npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
 	cd interop && GOWORK=off go test -mod=readonly -count=1 -v .
+	cd examples/go-fee && GOWORK=off go run -mod=readonly .

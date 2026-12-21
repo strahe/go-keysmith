@@ -16,11 +16,11 @@ Version 0: the API may change between minor versions. The code has not been inde
 
 go-keysmith implements format 2 as defined by `@filoz/keysmith` 0.3.1 ([synapse-sdk@3d9b58b](https://github.com/FilOzone/synapse-sdk/tree/3d9b58b3a495ddc988d3d336acf2bd36267a7265/packages/keysmith)). For the same wallet, group key id, normalized password, group path and salt it derives the same keys as the TypeScript package, and the two read each other's labels and data set metadata.
 
-- This is checked against upstream's test vectors, pinned by hash in [`testdata`](testdata).
+- The tests check [upstream vectors and fixed Go samples](testdata) and recover pieces written by either implementation.
 - The keys derived for format 2 do not change between releases, and whatever a tagged release reads, later releases read too.
 - Passwords use Unicode 17 NFC on all supported Go versions. To recover an older key, pass `WithPassword(original)` and `WithCommitment(recorded)`. If the commitment is unavailable, use `WithPassword(original)` with `WithLegacyUnicode15()` only for Unicode 15 recovery and authenticate existing ciphertext before trusting the result.
 - `Grant.Info` uses string field names. Nested maps use `ByteStringKey` for binary keys. A field containing an array or map key is preserved as `RawGrantField`, the canonical CBOR bytes of that field's value. The decoder accepts up to 64 nesting levels and 131,072 entries per container. Keep extension names distinct from grant fields for round trips through TypeScript.
-- Data written by keysmith 0.1.0 (format 1) is refused, and so is a piece written by keysmith 0.2 under a group path that 0.3.0 no longer allows.
+- Data written by `@filoz/keysmith` 0.1.0 (format 1) is refused, and so is a piece written by `@filoz/keysmith` 0.2 under a group path that 0.3.0 no longer allows.
 
 ## Install
 
@@ -32,45 +32,57 @@ Requires Go 1.26 or later.
 
 ## Owner workflow
 
-The owner's wallet must sign deterministically with secp256k1 (RFC 6979). Implement `keysmith.Signer` using `req.Digest()` for a local key or `req.TypedData()` for an EIP-712 wallet. Smart contract wallets, randomized signatures and personal message signing cannot derive group keys.
+The owner's wallet must sign deterministically with secp256k1 (RFC 6979). Implement `keysmith.Signer` using `req.Digest()` for a local key or `req.TypedData()` for an EIP-712 wallet. Smart contract wallets, randomized signatures and personal message signing cannot derive group keys. Treat the `GroupKey` signature as a secret. Never store or log it.
 
 ```go
 ctx := context.Background()
 ref := keysmith.GroupKeyRef{Owner: owner, GroupKeyID: keysmith.NewGroupKeyID()}
 
-// Create the group key, and record its metadata on the data set that will
-// hold its pieces.
 groupKey, err := keysmith.DeriveGroupKey(ctx, signer, ref)
+if err != nil {
+	return err
+}
+defer groupKey.Destroy()
 dataSetMetadata := groupKey.DataSetMetadata()
 
-// Write: every piece gets a fresh key. Encrypt the piece with pieceKey and
-// store appMetadata in the app_metadata header of its envelope.
 pieceKey, labels, err := groupKey.NewPiece(keysmith.GroupPath{})
+if err != nil {
+	return err
+}
+defer clear(pieceKey)
 appMetadata := labels.AppMetadata()
-
-// Read: derive the group key again from the wallet and the data set
-// metadata, then the piece key from the labels in the envelope.
-id, hasID, err := keysmith.GroupKeyIDOf(dataSetMetadata)
-commitment, hasCommitment, err := keysmith.CommitmentOf(dataSetMetadata)
-groupKey, err = keysmith.DeriveGroupKey(ctx, signer,
-	keysmith.GroupKeyRef{Owner: owner, GroupKeyID: id}, keysmith.WithCommitment(commitment))
-labels, err = keysmith.ParsePieceLabels(appMetadata)
-pieceKey, err = groupKey.OpenPiece(labels)
 ```
 
-Checks of `err`, `hasID` and `hasCommitment` are left out. [`example_test.go`](example_test.go) is the complete program, with a signer for a local key.
+Record `dataSetMetadata` on the data set. Call `NewPiece` for each encryption, including retries. Encrypt with `pieceKey` and store `appMetadata` in the FEE envelope's `app_metadata` header. Group paths are public. Use opaque group IDs if names would reveal sensitive information.
+
+Run the [go-fee example](examples/go-fee/main.go) from a checkout to encrypt a piece, discard the keys and recover the original plaintext with a public test wallet.
+
+```sh
+cd examples/go-fee
+go run .
+```
+
+### Recover a piece
+
+1. Read the envelope's `app_metadata` with `ParsePieceLabels`. Use the expected owner and `labels.GroupKeyID` to form the `GroupKeyRef`. A copy may be in a data set with a different group key.
+2. Call `DeriveGroupKey` with the original wallet and, if applicable, `WithPassword`. Pass a trusted data set commitment with `WithCommitment` only if `GroupKeyIDOf` matches the envelope's ID. If the commitment check fails, stop.
+3. Call `groupKey.OpenPiece(labels)` and authenticate the ciphertext with FEE before trusting the data. This is especially important when no matching commitment is available.
 
 Use keyed `PieceLabels` literals when omitting the owner. Use `NewPieceLabels` to specify an owner explicitly, including the zero address. Positional literals are unsupported.
 
 ## Share a key
 
-A `Grant` wraps a key for one recipient. A `ClaimChain` authorizes the recipient to fetch data from a storage provider. Send both to the recipient as a `Delivery`.
+A `Grant` wraps a key for one recipient. A `ClaimChain` authorizes the recipient to fetch data from a storage provider. Send both to the recipient as a `Delivery`. A bare grant does not establish the sender's identity.
+
+An EIP-712 signer can sign claims and read requests. To open a delivery, the recipient also needs direct access to the 32-byte secp256k1 private key for the bearer address. If the wallet only offers signing, use a dedicated recipient account. Keep the main wallet's private key in the wallet.
 
 1. The recipient supplies their wallet address and the public key returned by `AgreementPublicKey`.
 2. The owner calls `GroupKey.IssueClaim` for that address. A holder with permission to delegate can use `HeldKey.Delegate` to narrow the scope. Both return a chain and a key for its final node.
 3. Call `HeldKey.WrapTo` with the recipient's agreement public key and encode the chain and grant with `Delivery.MarshalBinary`.
 
 A root key covers all its pieces, including ungrouped ones. The key for `team` can read and write within that group and its descendants. A single piece key can only read the piece identified by its salt.
+
+Claims cannot be revoked early. Expiry ends authorized downloads, but recipients can still decrypt copies with keys they already hold. To exclude a recipient from future data, encrypt it under a new group key that they do not hold.
 
 See the [sharing example](sharing_example_test.go) for a complete exchange using local wallets.
 

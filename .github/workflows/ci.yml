@@ -112,6 +112,7 @@ jobs:
           check-latest: true
           cache-dependency-path: |
             go.sum
+            examples/go-fee/go.sum
             interop/go.sum
             interop/curio/go.sum
             interop/fee/go.sum
