@@ -82,7 +82,7 @@ An EIP-712 signer can sign claims and read requests. To open a delivery, the rec
 
 A root key covers all its pieces, including ungrouped ones. The key for `team` can read and write within that group and its descendants. A single piece key can only read the piece identified by its salt.
 
-Claims cannot be revoked early. Expiry ends authorized downloads, but recipients can still decrypt copies with keys they already hold. To exclude a recipient from future data, encrypt it under a new group key that they do not hold.
+Claims cannot be revoked early. To allow for clock skew, `VerifyPresentation` may accept a previously signed request up to 60 seconds after the claim expires. Recipients can still decrypt copies with keys they already hold. To exclude a recipient from future data, encrypt it under a new group key that they do not hold.
 
 See the [sharing example](sharing_example_test.go) for a complete exchange using local wallets.
 
