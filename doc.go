@@ -14,9 +14,10 @@
 // A [GroupPath] places a piece in a group below the group key, such as
 // "admin/finance". Each group has its own key, derived from its parent's.
 //
-// The package only derives keys and builds their labels. Encrypting a piece,
-// and storing the labels with it, is the job of a Filecoin Encryption
-// Envelope (FEE) implementation.
+// [HeldKey.WrapTo] shares a root, group or piece key with the holder of
+// an [AgreementPublicKey]. The recipient opens it with [Grant.Unwrap].
+// A Filecoin Encryption Envelope (FEE) implementation encrypts each piece
+// and stores its labels.
 //
 // # Writing
 //

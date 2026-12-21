@@ -17,8 +17,7 @@ const (
 	claimsVectorsHash = "1179b15fbc8a75ca3d169a6913c8ec10ccb83b77d1880fa08ba6e19f2d208fdc"
 )
 
-// vectorKeys lists every top-level key of vectors.json. recipient, grant and
-// pieceGrant cover grants, which this package does not implement.
+// vectorKeys lists every top-level key of vectors.json.
 var vectorKeys = []string{
 	"description", "owner", "groupKeyId", "groupKey", "passwordGroupKey", "group", "piece",
 	"dataSet", "format1DataSet", "recipient", "grant", "pieceGrant", "refused",

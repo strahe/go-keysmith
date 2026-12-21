@@ -61,15 +61,16 @@ Checks of `err`, `hasID` and `hasCommitment` are left out. [`example_test.go`](e
 
 ## Scope
 
-Supported, for the wallet that owns the data:
+Supported:
 
 - deriving a group key, with an optional password;
 - deriving piece keys, directly under the group key or under a group path;
-- writing and reading piece labels and data set metadata.
+- writing and reading piece labels and data set metadata;
+- wrapping and unwrapping root, group and piece keys for other wallets.
 
 Not supported:
 
-- sharing keys with other wallets (grants) and read credentials (claims);
+- read credentials (claims);
 - smart contract wallets, signers with randomized nonces, and wallets that support only personal message signing.
 
 ## Security
