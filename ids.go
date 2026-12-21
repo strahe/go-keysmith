@@ -135,8 +135,8 @@ func decodeHex16(s string) ([16]byte, bool) {
 	return b, true
 }
 
-// Commitment is the public value that identifies a group key without
-// revealing it. It is recorded in data set metadata.
+// Commitment identifies a node key without revealing it. Data set
+// metadata records the root key's commitment.
 type Commitment [16]byte
 
 const commitmentPrefix = "v2."

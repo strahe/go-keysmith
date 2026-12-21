@@ -28,7 +28,7 @@ func TestCBORCanonicalValues(t *testing.T) {
 		{"array", []any{1, 2.0, float32(1.5), 3 * 0x1p-24, "test", false, nil}, "870102f93e00f900036474657374f4f6"},
 		{"mixed map", map[any]any{
 			ByteStringKey("\x00\xff"): []any{1, 2},
-			"z":                       false, "aa": 2.0, -1: 0, maxSafeInteger: true, 0: 1,
+			"z":                       false, "aa": 2.0, -1: 0, uint64(maxSafeInteger): true, 0: 1,
 		}, "a600011b001ffffffffffffff520004200ff820102617af462616102"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

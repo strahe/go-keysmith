@@ -84,11 +84,9 @@ func WithLegacyUnicode15() DeriveOption {
 // compared, which catches a non-deterministic signer before any data depends
 // on the key. Pass the recorded commitment on every later call.
 //
-// An error returned by signer is returned unchanged. The other errors are
-// [*Error] values: [ErrMalformed] for a refused password, before anything is
-// signed; [ErrNonDeterministicSigner], [ErrInvalidSignature] and
-// [ErrWrongSigner] for the signature; [ErrCommitmentMismatch] for a key that
-// is not the one recorded.
+// DeriveGroupKey returns signer and context errors unchanged. Validation
+// failures return [*Error] values. Invalid password options are rejected
+// before signing.
 func DeriveGroupKey(ctx context.Context, signer Signer, ref GroupKeyRef, opts ...DeriveOption) (*GroupKey, error) {
 	var o deriveOptions
 	for _, opt := range opts {

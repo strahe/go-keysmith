@@ -468,10 +468,9 @@ func TestVectorRefusals(t *testing.T) {
 	}
 }
 
-// TestClaimsVectorLabels runs the label cases of claims-vectors.json. Those
-// labels are read by a claim verifier, which also accepts an absent "foc/v"
-// and the string "2"; this package reads envelope labels, so the version is
-// filled in where absent and the string case is left out.
+// TestClaimsVectorLabels checks the claim fixtures with ParsePieceLabels.
+// Envelope labels require a numeric version, so supply it when absent
+// and skip the string version.
 func TestClaimsVectorLabels(t *testing.T) {
 	var file struct {
 		Cases []struct {

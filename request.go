@@ -299,17 +299,15 @@ func (v VerifiedClaim) checkPiece(l ClaimLabels, owner Address, outside Code) er
 	if id != v.Ref.GroupKeyID {
 		return refuse(CodeNotCovered, "piece belongs to another group key")
 	}
-	if _, err := l.salt(); err != nil {
-		return err
-	}
-	if _, err := l.group(); err != nil {
-		return err
-	}
-	ok, err := v.Node.Reaches(l)
+	salt, err := l.salt()
 	if err != nil {
 		return err
 	}
-	if !ok {
+	group, err := l.group()
+	if err != nil {
+		return err
+	}
+	if !v.Node.covers(group, &salt) {
 		return refuse(outside, "the claim does not cover this piece")
 	}
 	return nil

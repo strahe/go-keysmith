@@ -97,8 +97,7 @@ var (
 	// ErrWrongBearer matches an [*Error] with [CodeWrongBearer].
 	ErrWrongBearer = &Error{Code: CodeWrongBearer}
 
-	// ErrKeyDestroyed is returned when a group key was destroyed, or was not
-	// returned by DeriveGroupKey.
+	// ErrKeyDestroyed indicates a destroyed or uninitialized [GroupKey] or [HeldKey].
 	ErrKeyDestroyed = errors.New("keysmith: group key destroyed")
 )
 

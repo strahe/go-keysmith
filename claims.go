@@ -33,8 +33,8 @@ type ClaimChain struct {
 	Links              []Claim
 }
 
-// ClaimSpec describes a node to grant, the intended reader and how many
-// more delegations they can issue. A zero Now uses the system clock.
+// ClaimSpec specifies the node, bearer and maximum remaining delegation
+// depth. A zero Now uses the system clock.
 type ClaimSpec struct {
 	Node     Node
 	Bearer   Address
@@ -252,7 +252,7 @@ func (c ClaimChain) verifyIssuer(link Claim, issuer Address, i int) error {
 
 func checkStep(parent, child Claim, piece ClaimLabels, i int, unchecked *[]int) error {
 	widens := func() error { return atLink(refuse(CodeWidens, "the delegation exceeds its parent"), i) }
-	if parent.MaxDepth == 0 || child.MaxDepth >= parent.MaxDepth {
+	if child.MaxDepth >= parent.MaxDepth {
 		return widens()
 	}
 	if parent.Node.IsRoot() {
