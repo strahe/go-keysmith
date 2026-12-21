@@ -48,6 +48,33 @@ async function run(input) {
       const { commitment } = await keysmith.deriveGroupKey(owner, ref, { password: input.password })
       return { commitment }
     }
+    case 'owner-write': {
+      stage = 'owner.write'
+      const ref = { owner: owner.address, groupKeyId: keysmith.newGroupKeyId() }
+      const { groupKey, descriptor, commitment } = await keysmith.deriveGroupKey(owner, ref, {
+        password: input.password || undefined,
+      })
+      const labels = keysmith.pieceMetadata(ref, { salt: keysmith.newSalt(), group: input.group || undefined })
+      const key = keysmith.keyForEnvelope(groupKey, labels, descriptor)
+      return { metadata: keysmith.dataSetMetadata(ref, commitment), labels, key: base64(key) }
+    }
+    case 'owner-read': {
+      stage = 'owner.read'
+      const { groupKeyId } = keysmith.readPieceMetadata(input.labels)
+      const ref = { owner: owner.address, groupKeyId }
+      const options = { password: input.password || undefined }
+      if (keysmith.groupKeyIdOf(input.metadata) === groupKeyId) {
+        options.commitment = input.metadata[keysmith.COMMITMENT_KEY]
+        assert.equal(typeof options.commitment, 'string')
+      }
+      try {
+        const { groupKey, descriptor } = await keysmith.deriveGroupKey(owner, ref, options)
+        return { key: base64(keysmith.keyForEnvelope(groupKey, input.labels, descriptor)) }
+      } catch (err) {
+        if (err instanceof keysmith.KeysmithError) return { code: err.code }
+        throw err
+      }
+    }
     case 'typed':
       stage = 'typed'
       return { digest: base64(hexToBytes(hashTypedData(input.typed))) }

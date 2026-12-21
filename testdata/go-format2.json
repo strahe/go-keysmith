@@ -1,0 +1,36 @@
+{
+  "chainId": 314159,
+  "dataSet": {
+    "foc/gkid": "0x2931f58dac65efd3951cfb7440d78a2b",
+    "foc/kc": "v2.9343c3865f9615abe2c2ee187cd5bdfb"
+  },
+  "delivery": "gwKCqwACAWpncm91cDp0ZWFtAlTzn9blGq2I9vTOariCcnnP/7kiZgNQKTH1jaxl79OVHPt0QNeKKwRUcJl5cMUYEtw6AQx9AbUODRfcecgFAQYaAATLLwdQuPS5V8PAsucw3EXGhnWOcQhYQSSPGIRgTEizh786N9jLBQdihRDyrF/GxZWEiEXI2g19d3MyVJ6MdEk/J5GZMgMeu3/63KBhnbGq68wIEmwNAuscClCTQ8OGX5YVq+LC7hh81b37Cxpq1CggpwACAXgocGllY2U6MHg0ZjlhOWM1MTlkOWI5NjVmYzY0ZWU5YWU1YjI0N2IzNQRUPETN3bapAPorWF3SmeA9EvpCk7wFAAdQpwS5J2xdtq+Y5hYQH2EU0whYQZe3JdDoMxYZNWvqcWtFMSD67q7q7IDpl+wI/at+v4k7VVUR2wZpi28v8WxlJMJefmRBU6l251aFpsUvjpyamOYcCVgnAVWRICIzBFy7lWgxqOJH7Qb38pP63xobZGvshUKsakzSKSkTY2knWNunAAIBeChwaWVjZToweDRmOWE5YzUxOWQ5Yjk2NWZjNjRlZTlhZTViMjQ3YjM1AlTzn9blGq2I9vTOariCcnnP/7kiZgNQKTH1jaxl79OVHPt0QNeKKwRYQQTAp0GA1FU2NcBUUIKv5kCF+qWlTDJv7qFHqTsBjdqvQPCp5MGEyo28ByB9qnoYwfe6mbGs7v1MWiUi7/bvC8+kBUzatZ+k22bnLn76sfAGWDAUXer4kYmNAGYVKJp/gwSjQOI3GL6/UOXgpXFjfMnqd7umpg8oNm9Zjrc+q5eCXTc=",
+  "envelope": "0INY86UBOgABAQAFRzAamCdJ/QsQeChhcHBsaWNhdGlvbi92bmQuZmlsZWNvaW4tZW5jcnlwdGlvbitjb3NlIBoABAAAOgABAP+lZWZvYy92Amdmb2Mvb3dueCoweGYzOWZkNmU1MWFhZDg4ZjZmNGNlNmFiODgyNzI3OWNmZmZiOTIyNjZoZm9jL2draWR4IjB4MjkzMWY1OGRhYzY1ZWZkMzk1MWNmYjc0NDBkNzhhMmJoZm9jL3NhbHR4IjB4NGY5YTljNTE5ZDliOTY1ZmM2NGVlOWFlNWIyNDdiMzVpZm9jL2dyb3VwbHRlYW0vcmVwb3J0c6D2bzmiwrMkHj9Y7h1VoQoK21XkffpXNjJxsheD8YtPDnPIbDzCttHXUA==",
+  "grants": {
+    "group:team": "pwACAWpncm91cDp0ZWFtAlTzn9blGq2I9vTOariCcnnP/7kiZgNQKTH1jaxl79OVHPt0QNeKKwRYQQRKbsQ3F86FTcClvoIFhsgL243TyGpGRPi0i//AdyqEiTvDaZcCzJZuqqnIAo+lX/YGb+KT5VCBmFbsUYVOY8cRBUyx2yxsAHjbZ4phqS0GWDAJs9kZto8VCaehz2nor9znHAI92HA1rRpqGIfujzwxEFvqBcHrmnGkCfQDLS6fxvo=",
+    "groupKey": "pwACAWhncm91cEtleQJU85/W5RqtiPb0zmq4gnJ5z/+5ImYDUCkx9Y2sZe/TlRz7dEDXiisEWEEE1jWbzj38dgs1oCF8I1aIQyXhw62q/mFoRPx3RjZx0Vr9aFAiS4Z3R+XLyw+Vt5H+G5NYISra7XW0+nbqP1opHwVMgrzafvQzrFG66LXbBlgwi3THr7/Kn+2ql0wyRK4TFMm+XXwXOv+ki1zugHvztBwwDFMwP9pxMtdXgcs0bxwm",
+    "piece:0x4f9a9c519d9b965fc64ee9ae5b247b35": "pwACAXgocGllY2U6MHg0ZjlhOWM1MTlkOWI5NjVmYzY0ZWU5YWU1YjI0N2IzNQJU85/W5RqtiPb0zmq4gnJ5z/+5ImYDUCkx9Y2sZe/TlRz7dEDXiisEWEEEwKdBgNRVNjXAVFCCr+ZAhfqlpUwyb+6hR6k7AY3ar0DwqeTBhMqNvAcgfap6GMH3upmxrO79TFolIu/27wvPpAVM2rWfpNtm5y5++rHwBlgwFF3q+JGJjQBmFSiaf4MEo0DiNxi+v1Dl4KVxY3zJ6ne7pqYPKDZvWY63PquXgl03"
+  },
+  "groupBearer": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+  "labels": {
+    "foc/gkid": "0x2931f58dac65efd3951cfb7440d78a2b",
+    "foc/group": "team/reports",
+    "foc/own": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+    "foc/salt": "0x4f9a9c519d9b965fc64ee9ae5b247b35",
+    "foc/v": 2
+  },
+  "now": 1792285200,
+  "owner": {
+    "address": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+    "privateKey": "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+  },
+  "pieceCid": "AVWRICIzBFy7lWgxqOJH7Qb38pP63xobZGvshUKsakzSKSkTY2kn",
+  "piecePresentation": "gwKCqwACAWpncm91cDp0ZWFtAlTzn9blGq2I9vTOariCcnnP/7kiZgNQKTH1jaxl79OVHPt0QNeKKwRUcJl5cMUYEtw6AQx9AbUODRfcecgFAQYaAATLLwdQuPS5V8PAsucw3EXGhnWOcQhYQSSPGIRgTEizh786N9jLBQdihRDyrF/GxZWEiEXI2g19d3MyVJ6MdEk/J5GZMgMeu3/63KBhnbGq68wIEmwNAuscClCTQ8OGX5YVq+LC7hh81b37Cxpq1CggpwACAXgocGllY2U6MHg0ZjlhOWM1MTlkOWI5NjVmYzY0ZWU5YWU1YjI0N2IzNQRUPETN3bapAPorWF3SmeA9EvpCk7wFAAdQpwS5J2xdtq+Y5hYQH2EU0whYQZe3JdDoMxYZNWvqcWtFMSD67q7q7IDpl+wI/at+v4k7VVUR2wZpi28v8WxlJMJefmRBU6l251aFpsUvjpyamOYcCVgnAVWRICIzBFy7lWgxqOJH7Qb38pP63xobZGvshUKsakzSKSkTY2knowBYJwFVkSAiMwRcu5VoMajiR+0G9/KT+t8aG2Rr7IVCrGpM0ikpE2NpJwEaatQaTAJYQQFqAJYelQJ3K2JpnhzgD3UHDBVK0IDL8tCZk0LM6HNBeQZJPX41dFiCWLFZsuM1Ci6S0lCzHY2x5Eyhdle/NG8c",
+  "plaintext": "Filecoin owner recovery\n",
+  "recipient": {
+    "address": "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc",
+    "privateKey": "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"
+  },
+  "scopePresentation": "gwKBqwACAWpncm91cDp0ZWFtAlTzn9blGq2I9vTOariCcnnP/7kiZgNQKTH1jaxl79OVHPt0QNeKKwRUcJl5cMUYEtw6AQx9AbUODRfcecgFAQYaAATLLwdQuPS5V8PAsucw3EXGhnWOcQhYQSSPGIRgTEizh786N9jLBQdihRDyrF/GxZWEiEXI2g19d3MyVJ6MdEk/J5GZMgMeu3/63KBhnbGq68wIEmwNAuscClCTQ8OGX5YVq+LC7hh81b37Cxpq1CggogEaatQaTAJYQZ3/r2UQHWPty1XSOY1kY5Sbwejl2SLLlJWsb+Wmy9usDKnI1evh5mliyJUu+0mZwYUqEWZgyEkhg1Kc45uzAb0b",
+  "source": "go-keysmith 26e2191 (format 2), go-fee v0.6.0. Public Anvil test accounts 0 to 2. The CID is a test locator from claims-vectors.json."
+}

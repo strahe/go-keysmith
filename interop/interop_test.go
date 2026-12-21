@@ -125,14 +125,21 @@ func TestInteroperability(t *testing.T) {
 		},
 	}
 	t.Run("passwords", s.passwords)
+	t.Run("go-format2", s.goFormat2Envelope)
+	t.Run("owner", s.ownerRecovery)
 	t.Run("grant-extensions", s.extensions)
 	t.Run("sharing", s.sharing)
 }
 
 func (s *suite) seal(t *testing.T, key []byte, labels ks.PieceLabels) []byte {
 	t.Helper()
+	return s.sealWithMetadata(t, key, labels.AppMetadata())
+}
+
+func (s *suite) sealWithMetadata(t *testing.T, key []byte, labels map[string]any) []byte {
+	t.Helper()
 	var out struct{ Envelope []byte }
-	s.call(t, "fee", map[string]any{"op": "seal", "plaintext": "shared data", "key": key, "labels": labels.AppMetadata()}, &out)
+	s.call(t, "fee", map[string]any{"op": "seal", "plaintext": "shared data", "key": key, "labels": labels}, &out)
 	if len(out.Envelope) == 0 {
 		t.Fatal("empty FEE object")
 	}
@@ -141,9 +148,14 @@ func (s *suite) seal(t *testing.T, key []byte, labels ks.PieceLabels) []byte {
 
 func (s *suite) read(t *testing.T, envelope []byte) ks.PieceLabels {
 	t.Helper()
+	return must(ks.ParsePieceLabels(s.appMetadata(t, envelope)))
+}
+
+func (s *suite) appMetadata(t *testing.T, envelope []byte) map[string]any {
+	t.Helper()
 	var out struct{ Labels map[string]any }
 	s.call(t, "fee", map[string]any{"op": "read", "envelope": envelope}, &out)
-	return must(ks.ParsePieceLabels(out.Labels))
+	return out.Labels
 }
 
 func (s *suite) open(t *testing.T, key, envelope []byte, want string) {

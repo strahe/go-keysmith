@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
-	"log"
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
@@ -23,67 +22,58 @@ func walletSigner(key *secp256k1.PrivateKey) keysmith.Signer {
 }
 
 func Example() {
+	check := func(err error) {
+		if err != nil {
+			panic(err)
+		}
+	}
 	ctx := context.Background()
 	// The first Anvil development key. It is public: never use it for
 	// anything of value.
 	privateKey, err := hex.DecodeString("ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80")
-	if err != nil {
-		log.Fatal(err)
-	}
-	signer := walletSigner(secp256k1.PrivKeyFromBytes(privateKey))
+	check(err)
+	key := secp256k1.PrivKeyFromBytes(privateKey)
+	clear(privateKey)
+	defer key.Zero()
+	signer := walletSigner(key)
 	owner, err := keysmith.ParseAddress("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
-	if err != nil {
-		log.Fatal(err)
-	}
+	check(err)
 	// A new group key takes its id from keysmith.NewGroupKeyID.
 	id, err := keysmith.ParseGroupKeyID("0x00112233445566778899aabbccddeeff")
-	if err != nil {
-		log.Fatal(err)
-	}
+	check(err)
 
 	// Create the group key, and record its metadata on the data set that
 	// will hold its pieces.
 	groupKey, err := keysmith.DeriveGroupKey(ctx, signer, keysmith.GroupKeyRef{Owner: owner, GroupKeyID: id})
-	if err != nil {
-		log.Fatal(err)
-	}
+	check(err)
 	dataSetMetadata := groupKey.DataSetMetadata()
-	fmt.Println(dataSetMetadata["foc/kc"])
+	fmt.Println(dataSetMetadata[keysmith.CommitmentKey])
 
 	// Write: every piece gets a fresh key. Encrypt the piece with pieceKey
 	// and store appMetadata in the app_metadata header of its envelope.
 	pieceKey, labels, err := groupKey.NewPiece(keysmith.GroupPath{})
-	if err != nil {
-		log.Fatal(err)
-	}
+	groupKey.Destroy()
+	check(err)
+	defer clear(pieceKey)
 	appMetadata := labels.AppMetadata()
 
-	// Read: derive the group key again from the wallet and the data set
-	// metadata, then the piece key from the labels in the envelope.
+	// This piece is in its original data set.
+	read, err := keysmith.ParsePieceLabels(appMetadata)
+	check(err)
 	id, hasID, err := keysmith.GroupKeyIDOf(dataSetMetadata)
-	if err != nil {
-		log.Fatal(err)
-	}
+	check(err)
 	commitment, hasCommitment, err := keysmith.CommitmentOf(dataSetMetadata)
-	if err != nil {
-		log.Fatal(err)
-	}
-	if !hasID || !hasCommitment {
-		log.Fatal("the data set records no group key")
+	check(err)
+	if !hasID || id != read.GroupKeyID || !hasCommitment {
+		panic("the data set has no matching group key commitment")
 	}
 	reopened, err := keysmith.DeriveGroupKey(ctx, signer,
-		keysmith.GroupKeyRef{Owner: owner, GroupKeyID: id}, keysmith.WithCommitment(commitment))
-	if err != nil {
-		log.Fatal(err)
-	}
-	read, err := keysmith.ParsePieceLabels(appMetadata)
-	if err != nil {
-		log.Fatal(err)
-	}
+		keysmith.GroupKeyRef{Owner: owner, GroupKeyID: read.GroupKeyID}, keysmith.WithCommitment(commitment))
+	check(err)
+	defer reopened.Destroy()
 	samePieceKey, err := reopened.OpenPiece(read)
-	if err != nil {
-		log.Fatal(err)
-	}
+	check(err)
+	defer clear(samePieceKey)
 	fmt.Println(bytes.Equal(pieceKey, samePieceKey))
 
 	// Output:
