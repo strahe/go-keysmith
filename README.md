@@ -14,10 +14,11 @@ Version 0: the API may change between minor versions. The code has not been inde
 
 ## Compatibility
 
-go-keysmith implements format 2 as defined by `@filoz/keysmith` 0.3.0 ([synapse-sdk@6107037](https://github.com/FilOzone/synapse-sdk/tree/61070372686fb29e4afc41a20548915d31a21e4d/packages/keysmith)). For the same wallet, group key id, group path and salt it derives the same keys as the TypeScript package, and the two read each other's labels and data set metadata.
+go-keysmith implements format 2 as defined by `@filoz/keysmith` 0.3.1 ([synapse-sdk@3d9b58b](https://github.com/FilOzone/synapse-sdk/tree/3d9b58b3a495ddc988d3d336acf2bd36267a7265/packages/keysmith)). For the same wallet, group key id, normalized password, group path and salt it derives the same keys as the TypeScript package, and the two read each other's labels and data set metadata.
 
 - This is checked against upstream's test vectors, pinned by hash in [`testdata`](testdata).
 - The keys derived for format 2 do not change between releases, and whatever a tagged release reads, later releases read too.
+- Passwords use Unicode 17 NFC on all supported Go versions. To recover an older key, supply the original password and the recorded commitment. See [WithLegacyUnicode15](https://pkg.go.dev/github.com/strahe/go-keysmith#WithLegacyUnicode15) for recovery without a commitment.
 - Data written by keysmith 0.1.0 (format 1) is refused, and so is a piece written by keysmith 0.2 under a group path that 0.3.0 no longer allows.
 
 ## Install

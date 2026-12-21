@@ -171,6 +171,44 @@ func TestOpenPieceChecksGroupKeyAndOwner(t *testing.T) {
 	}
 }
 
+func TestExplicitZeroOwner(t *testing.T) {
+	var want pieceVector
+	vector(t, "piece", &want)
+	key := ownerKey(t)
+	const zero = "0x0000000000000000000000000000000000000000"
+	want.Metadata[labelOwner] = zero
+	labels, err := ParsePieceLabels(want.Metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !labels.HasOwner() || labels.Owner != (Address{}) || labels.AppMetadata()[labelOwner] != zero {
+		t.Fatal("explicit zero owner lost")
+	}
+	encoded, err := json.Marshal(labels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var read PieceLabels
+	if err := json.Unmarshal(encoded, &read); err != nil || read != labels {
+		t.Fatalf("explicit zero owner changed during JSON round trip: %v", err)
+	}
+
+	_, err = key.OpenPiece(read)
+	assertRefused(t, err, CodeNotCovered)
+	recovered, err := key.OpenPieceWithLegacyZeroOwner(read)
+	if err != nil || !bytes.Equal(recovered, unhex(t, want.Key)) {
+		t.Fatalf("legacy recovery failed: %v", err)
+	}
+	other := read
+	other.GroupKeyID[0] ^= 1
+	_, err = key.OpenPieceWithLegacyZeroOwner(other)
+	assertRefused(t, err, CodeNotCovered)
+	other = read
+	other.Owner[0] = 1
+	_, err = key.OpenPieceWithLegacyZeroOwner(other)
+	assertRefused(t, err, CodeNotCovered)
+}
+
 func TestPieceLabelsJSON(t *testing.T) {
 	key := ownerKey(t)
 	piece, labels, err := key.NewPiece(mustGroup(t, "admin/finance"))
@@ -332,14 +370,13 @@ func TestParsePieceLabelsTable(t *testing.T) {
 		"absent": absent, "nil": nil, "empty": "", "false": false,
 		"zero": int64(0), "unsigned zero": uint64(0), "zero float": float64(0), "NaN": math.NaN(),
 		"zero json.Number": json.Number("0"),
-		"zero address":     "0x0000000000000000000000000000000000000000",
 	}
 	for name, value := range noOwner {
 		labels, err := ParsePieceLabels(base(map[string]any{labelOwner: value}))
 		if err != nil {
 			t.Fatalf("foc/own %s: %v", name, err)
 		}
-		if labels.Owner != (Address{}) {
+		if labels.HasOwner() {
 			t.Fatalf("foc/own %s read as an owner", name)
 		}
 	}

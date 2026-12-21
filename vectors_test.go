@@ -14,7 +14,7 @@ const (
 	vectorsFile       = "testdata/vectors.json"
 	vectorsSHA256     = "8078b1215f0737f6b0a78f6029e377db31f5504a3df2d12ad875948c656a4a5a"
 	claimsVectorsFile = "testdata/claims-vectors.json"
-	claimsVectorsHash = "c202f10236488b44fb8aad82a632b9bed39ec3df577bce35a54e58e5c115b8d9"
+	claimsVectorsHash = "1179b15fbc8a75ca3d169a6913c8ec10ccb83b77d1880fa08ba6e19f2d208fdc"
 )
 
 // vectorKeys lists every top-level key of vectors.json. recipient, grant and

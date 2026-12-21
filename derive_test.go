@@ -193,12 +193,10 @@ func TestDeriveGroupKeyNormalizesPassword(t *testing.T) {
 
 func TestDeriveGroupKeyRefusesPasswordBeforeSigning(t *testing.T) {
 	refused := map[string][]byte{
-		"nil":                 nil,
-		"empty":               {},
-		"lone surrogate":      []byte("\xed\xa0\x80"),
-		"truncated rune":      []byte("caf\xc3"),
-		"31 combining marks":  []byte("a" + strings.Repeat("\u0305", 31)),
-		"100 combining marks": []byte("a" + strings.Repeat("\u0301", 100)),
+		"nil":            nil,
+		"empty":          {},
+		"lone surrogate": []byte("\xed\xa0\x80"),
+		"truncated rune": []byte("caf\xc3"),
 	}
 	for name, password := range refused {
 		t.Run(name, func(t *testing.T) {
@@ -212,36 +210,38 @@ func TestDeriveGroupKeyRefusesPasswordBeforeSigning(t *testing.T) {
 	}
 }
 
-func TestPasswordBytes(t *testing.T) {
-	want := []byte{0x63, 0x61, 0x66, 0xc3, 0xa9}
-	for _, spelling := range []string{"caf\u00e9", "cafe\u0301"} {
-		in := []byte(spelling)
-		got, err := passwordBytes(in)
-		if err != nil {
-			t.Fatal(err)
+func TestPasswordNormalization(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"cafe\u0301", "caf\u00e9"},
+		{"\ufb01\u00b2", "\ufb01\u00b2"},
+		{"a\u034fb", "a\u034fb"},
+		{"a" + strings.Repeat("\u0305", 31) + "\u0323", "\u1ea1" + strings.Repeat("\u0305", 31)},
+		{"a" + strings.Repeat("\u0301", 100), "\u00e1" + strings.Repeat("\u0301", 99)},
+	} {
+		input := []byte(tc.input)
+		o := deriveOptions{hasPassword: true, password: input, commitment: &Commitment{}}
+		got, fallback, err := o.passwordForms()
+		if err != nil || string(got) != tc.want || fallback != nil {
+			t.Fatalf("normalization mismatch for %q: %v", tc.input, err)
 		}
-		if !bytes.Equal(got, want) {
-			t.Fatalf("passwordBytes(%+q) = % x, want % x", spelling, got, want)
-		}
-		if &got[0] == &in[0] {
-			t.Fatalf("passwordBytes(%+q) returned the caller's buffer", spelling)
+		clear(got)
+		if string(input) != tc.input {
+			t.Fatal("normalization modified the caller's buffer")
 		}
 	}
+}
 
-	unchanged := []string{
-		"a" + strings.Repeat("\u0305", 30), // the longest run that is kept
-		"a\u034fb",                         // a joiner the caller wrote
-		"\ufb01\u00b2",                     // compatibility characters, which NFC keeps
-	}
-	for _, password := range unchanged {
-		got, err := passwordBytes([]byte(password))
-		if err != nil || string(got) != password {
-			t.Fatalf("passwordBytes(%+q) = %+q, %v", password, got, err)
+func TestUnicode15RecoveryLimit(t *testing.T) {
+	for _, n := range []int{30, 31, 100} {
+		input := []byte("a\u034fb" + strings.Repeat("\u0305", n))
+		o := deriveOptions{hasPassword: true, password: input, legacyUnicode15: true}
+		got, _, err := o.passwordForms()
+		if n > 30 {
+			assertRefused(t, err, CodeMalformed)
+		} else if err != nil || !bytes.Equal(input, got) {
+			t.Fatalf("legacy boundary: %v", err)
 		}
 	}
-
-	_, err := passwordBytes([]byte("a\u034fb" + strings.Repeat("\u0305", 31)))
-	assertRefused(t, err, CodeMalformed)
 }
 
 func TestDeriveGroupKeyAcceptsEquivalentSignatures(t *testing.T) {

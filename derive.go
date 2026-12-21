@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/hkdf"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -44,17 +45,19 @@ func (f SignerFunc) SignHash(hash []byte) ([]byte, error) {
 }
 
 type deriveOptions struct {
-	commitment  *Commitment
-	password    []byte
-	hasPassword bool
+	commitment      *Commitment
+	password        []byte
+	hasPassword     bool
+	legacyUnicode15 bool
 }
 
 // DeriveOption configures [DeriveGroupKey].
 type DeriveOption func(*deriveOptions)
 
-// WithCommitment checks the derived key against the recorded commitment, and
-// fails with [ErrCommitmentMismatch] if they differ. The signer is then asked
-// to sign once instead of twice.
+// WithCommitment checks the key against a trusted, recorded commitment. For
+// password-protected keys it also checks the original password under Unicode
+// 15 if the Unicode 17 result differs and the older spelling can match.
+// Both checks use the same wallet signature.
 func WithCommitment(c Commitment) DeriveOption {
 	return func(o *deriveOptions) { o.commitment = &c }
 }
@@ -69,12 +72,8 @@ func WithCommitment(c Commitment) DeriveOption {
 // password from a wrong one, so reopen a protected group key with both
 // WithPassword and [WithCommitment].
 //
-// The password is normalized to Unicode NFC. A password made of characters
-// assigned in Unicode 15.0 or earlier derives the same key in every build and
-// in @filoz/keysmith; later characters may not. A password with a run of more
-// than 30 combining characters is refused. The run is counted after
-// compatibility decomposition, so an accented letter counts its accent, and
-// Hangul vowel and final-consonant jamo count too.
+// The password is normalized to Unicode 17 NFC. Pass the original UTF-8
+// bytes, including when reopening an older key.
 //
 // Each derivation with a password uses 64 MiB of memory.
 func WithPassword(password []byte) DeriveOption {
@@ -82,6 +81,14 @@ func WithPassword(password []byte) DeriveOption {
 		o.password = password
 		o.hasPassword = true
 	}
+}
+
+// WithLegacyUnicode15 reopens a key created using Unicode 15 when no
+// commitment is available. Use it only with [WithPassword] and without
+// [WithCommitment]. Authenticate existing ciphertext before trusting the
+// result. Never use this option for a new key.
+func WithLegacyUnicode15() DeriveOption {
+	return func(o *deriveOptions) { o.legacyUnicode15 = true }
 }
 
 // DeriveGroupKey asks signer to sign for the group key named by ref and
@@ -103,14 +110,12 @@ func DeriveGroupKey(signer Signer, ref GroupKeyRef, opts ...DeriveOption) (*Grou
 			opt(&o)
 		}
 	}
-	var password []byte
-	if o.hasPassword {
-		var err error
-		if password, err = passwordBytes(o.password); err != nil {
-			return nil, err
-		}
-		defer clear(password)
+	password, legacy, err := o.passwordForms()
+	if err != nil {
+		return nil, err
 	}
+	defer clear(password)
+	defer clear(legacy)
 
 	digest := groupKeyDigest(ref)
 	first, err := signer.SignHash(bytes.Clone(digest))
@@ -138,12 +143,20 @@ func DeriveGroupKey(signer Signer, ref GroupKeyRef, opts ...DeriveOption) (*Grou
 	if err := assertSignedBy(ref.Owner, digest, &rs); err != nil {
 		return nil, err
 	}
+	key, err := deriveFromSignature(ref, rs[:], digest, password, o.commitment)
+	if legacy != nil && errors.Is(err, ErrCommitmentMismatch) {
+		return deriveFromSignature(ref, rs[:], digest, legacy, o.commitment)
+	}
+	return key, err
+}
+
+func deriveFromSignature(ref GroupKeyRef, rs, digest, password []byte, expected *Commitment) (*GroupKey, error) {
 	var salt []byte
 	if password != nil {
 		salt = passwordSalt(password, digest)
 		defer clear(salt)
 	}
-	key, err := deriveKey(rs[:], salt, infoGroupKey, keySize)
+	key, err := deriveKey(rs, salt, infoGroupKey, keySize)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +165,7 @@ func DeriveGroupKey(signer Signer, ref GroupKeyRef, opts ...DeriveOption) (*Grou
 		clear(key)
 		return nil, err
 	}
-	if o.commitment != nil && commitment != *o.commitment {
+	if expected != nil && commitment != *expected {
 		clear(key)
 		cause := "the group key may need a password"
 		if password != nil {

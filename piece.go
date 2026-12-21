@@ -56,14 +56,21 @@ func (PieceKey) MarshalText() ([]byte, error) {
 // again. They are stored with the piece, in the app_metadata header of its
 // FEE envelope.
 //
-// A zero Owner means the labels name no owner: [GroupKey.OpenPiece] then
-// checks only the group key id. Labels that name the zero address read the
-// same way.
+// Use [PieceLabels.HasOwner] to distinguish an absent owner from an
+// envelope that explicitly names the zero address.
 type PieceLabels struct {
 	Owner      Address
 	GroupKeyID GroupKeyID
 	Group      GroupPath
 	Salt       Salt
+
+	explicitZeroOwner bool
+}
+
+// HasOwner reports whether the labels name an owner. A zero Owner in a
+// struct literal means no owner.
+func (l PieceLabels) HasOwner() bool {
+	return l.Owner != (Address{}) || l.explicitZeroOwner
 }
 
 // MarshalJSON encodes the entries of AppMetadata.
@@ -99,7 +106,7 @@ func (l PieceLabels) AppMetadata() map[string]any {
 		labelGroupKey: l.GroupKeyID.String(),
 		labelSalt:     l.Salt.String(),
 	}
-	if l.Owner != (Address{}) {
+	if l.HasOwner() {
 		m[labelOwner] = l.Owner.String()
 	}
 	if !l.Group.IsZero() {
@@ -158,6 +165,7 @@ func ParsePieceLabels(appMetadata any) (PieceLabels, error) {
 		if labels.Owner, ok = decodeAddress(text); !ok {
 			return PieceLabels{}, refuse(CodeMalformed, "foc/own must be an address")
 		}
+		labels.explicitZeroOwner = labels.Owner == (Address{})
 	}
 
 	salt, _ := get(labelSalt)
@@ -266,13 +274,21 @@ func (k *GroupKey) OpenPiece(labels PieceLabels) (PieceKey, error) {
 		if labels.GroupKeyID != k.ref.GroupKeyID {
 			return refuse(CodeNotCovered, "the piece's labels name another group key")
 		}
-		if labels.Owner != (Address{}) && labels.Owner != k.ref.Owner {
+		if labels.HasOwner() && labels.Owner != k.ref.Owner {
 			return refuse(CodeNotCovered, "the piece's labels name another owner")
 		}
 		piece, err = pieceKey(groupKey, labels)
 		return err
 	})
 	return piece, err
+}
+
+// OpenPieceWithLegacyZeroOwner recovers a local piece whose envelope used
+// the zero address to mean no owner. It still checks the group key id and
+// any nonzero owner. Use [GroupKey.OpenPiece] for other pieces.
+func (k *GroupKey) OpenPieceWithLegacyZeroOwner(labels PieceLabels) (PieceKey, error) {
+	labels.explicitZeroOwner = false
+	return k.OpenPiece(labels)
 }
 
 func pieceKey(groupKey []byte, labels PieceLabels) (PieceKey, error) {
