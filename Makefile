@@ -32,3 +32,8 @@ check: build vet lint test-race
 clean:
 	rm -f coverage.out coverage.html
 	go clean ./...
+
+.PHONY: test-interop
+test-interop:
+	cd interop/typescript && npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+	cd interop && GOWORK=off go test -mod=readonly -count=1 -v .

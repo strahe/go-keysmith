@@ -1,0 +1,12 @@
+{
+  "name": "keysmith-interop",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@filoz/keysmith": "0.3.1",
+    "viem": "2.58.10",
+    "cborg": "7.0.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0"
+  }
+}

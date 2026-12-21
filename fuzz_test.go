@@ -24,6 +24,7 @@ func FuzzParsePieceLabels(f *testing.F) {
 		salt  = "0x000102030405060708090a0b0c0d0e0f"
 	)
 	f.Add(int64(2), id, true, "admin/finance", true, owner, salt)
+	f.Add(int64(2), id, false, "", true, (Address{}).String(), salt)
 	f.Add(int64(1), "", true, "", true, "", "")
 	f.Add(int64(2), "0X00112233445566778899AABBCCDDEEFF", false, "", false, "", "0x000102030405060708090A0B0C0D0E0F")
 	f.Fuzz(func(t *testing.T, version int64, id string, hasGroup bool, group string, hasOwner bool, owner, salt string) {
@@ -37,6 +38,9 @@ func FuzzParsePieceLabels(f *testing.F) {
 		labels, err := ParsePieceLabels(metadata)
 		if err != nil {
 			return
+		}
+		if labels.HasOwner() != (hasOwner && owner != "") {
+			t.Fatal("owner presence changed when parsing labels")
 		}
 		again, err := ParsePieceLabels(labels.AppMetadata())
 		if err != nil {

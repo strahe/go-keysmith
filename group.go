@@ -3,35 +3,45 @@ package keysmith
 import "strings"
 
 const (
-	maxGroupPathLength = 128
-	maxGroupDepth      = 8
+	// MaxGroupPathLength is the maximum path length in bytes, including slashes.
+	MaxGroupPathLength = 128
+	// MaxGroupDepth is the maximum number of names in a path.
+	MaxGroupDepth = 8
+
 	maxGroupNameLength = 32
 )
 
 // GroupPath is a path of group names joined by "/", top group first, such as
 // "admin/finance". The zero value means no group.
 //
-// A group name is 1 to 32 of a-z, 0-9, ".", "_" and "-", starting with a
-// letter or digit. A path has at most 8 names and 128 bytes. Group paths are
-// public: they are stored in piece labels.
+// Group paths are public. Each name must satisfy [ParseGroupName].
 type GroupPath struct {
 	path string
+}
+
+// ParseGroupName accepts a single name of 1 to 32 characters from a-z,
+// 0-9, ".", "_" and "-", starting with a letter or digit.
+func ParseGroupName(name string) (string, error) {
+	if !validGroupName(name) {
+		return "", refuse(CodeBadGroup,
+			`a group name is 1 to 32 of a-z, 0-9, ".", "_" and "-", starting with a letter or digit`)
+	}
+	return name, nil
 }
 
 // ParseGroupPath checks s against the rules of [GroupPath]. A path that breaks
 // them is refused, never corrected.
 func ParseGroupPath(s string) (GroupPath, error) {
-	if len(s) > maxGroupPathLength {
+	if len(s) > MaxGroupPathLength {
 		return GroupPath{}, refuse(CodeBadGroup, "a group path is at most 128 bytes")
 	}
 	names := strings.Split(s, "/")
-	if len(names) > maxGroupDepth {
+	if len(names) > MaxGroupDepth {
 		return GroupPath{}, refuse(CodeBadGroup, "a group path has at most 8 names")
 	}
 	for _, name := range names {
-		if !validGroupName(name) {
-			return GroupPath{}, refuse(CodeBadGroup,
-				`a group name is 1 to 32 of a-z, 0-9, ".", "_" and "-", starting with a letter or digit`)
+		if _, err := ParseGroupName(name); err != nil {
+			return GroupPath{}, err
 		}
 	}
 	return GroupPath{path: s}, nil

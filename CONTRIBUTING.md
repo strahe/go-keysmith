@@ -11,6 +11,12 @@ Tests use the standard `testing` package only. Add a test for behaviour that mat
 
 Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
 
+## Interoperability
+
+Run `make test-interop` with Go 1.26.8 or later, npm and Node.js with Unicode 17.0 (tested with Node.js 26.3.0). It checks the published Keysmith 0.3.1 package, Curio v1.29.5's verifier and go-fee v0.6.0 using local samples. Each peer uses its own dependency lock. The first run needs network access to populate the package caches. Repeat offline with `GOPROXY=off npm_config_offline=true make test-interop`.
+
+For the full NFC checks, set `KEYSMITH_UCD_DIR` to a directory containing `15.0.0/NormalizationTest.txt` and `17.0.0/NormalizationTest.txt` from the corresponding [Unicode Character Database](https://www.unicode.org/Public/) releases and run `go test -run TestNFCConformance`. To regenerate the tables, put `UnicodeData.txt`, `DerivedAge.txt` and `CompositionExclusions.txt` in the same `17.0.0` directory and run `go generate`. The generator and tests check the file hashes.
+
 ## Compatibility rules
 
 A change must keep what the [Compatibility](README.md#compatibility) section of the README promises. Beyond that, what the package accepts and refuses changes only to follow upstream, in the same change that updates the test vectors. The package never writes what the upstream release it tracks refuses.

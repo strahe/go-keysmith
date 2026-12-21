@@ -43,11 +43,82 @@ jobs:
       - name: Build without cgo
         run: CGO_ENABLED=0 go build ./...
 
+      - name: Compile tests for linux/386
+        if: matrix.go-version == '1.27.x'
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=386 go test -c -o /dev/null .
+
       - name: Vet
         run: go vet ./...
 
       - name: Test
         run: go test -race ./...
+
+  nfc:
+    name: Unicode NFC conformance
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache: true
+
+      - name: Cache Unicode test data
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/ucd
+          key: unicode-nfc-${{ hashFiles('nfc_conformance_test.go') }}
+
+      - name: Check NFC against Unicode 15 and 17
+        shell: bash
+        env:
+          KEYSMITH_UCD_DIR: ${{ runner.temp }}/ucd
+        run: |
+          versions=(15.0.0 17.0.0)
+          for version in "${versions[@]}"; do
+            file="$KEYSMITH_UCD_DIR/$version/NormalizationTest.txt"
+            if [[ ! -s "$file" ]]; then
+              curl --fail --location --silent --show-error --retry 3 --retry-all-errors \
+                --max-time 60 --create-dirs --output "$file" \
+                "https://www.unicode.org/Public/$version/ucd/NormalizationTest.txt"
+            fi
+          done
+          go test -count=1 -v -run '^TestNFCConformance$' . | tee "$RUNNER_TEMP/nfc.log"
+          for version in "${versions[@]}"; do
+            grep -Fq -- "--- PASS: TestNFCConformance/$version " "$RUNNER_TEMP/nfc.log"
+          done
+
+  interop:
+    name: Keysmith, Curio and go-fee interoperability
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache-dependency-path: |
+            go.sum
+            interop/go.sum
+            interop/curio/go.sum
+            interop/fee/go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26.3.0'
+          cache: npm
+          cache-dependency-path: interop/typescript/package-lock.json
+
+      - name: Test interoperability
+        run: make test-interop
 
   lint:
     name: lint

@@ -7,6 +7,14 @@ import (
 
 const signatureSize = 64
 
+// NormalizeSignatureRS returns the low-s r||s used for group key derivation.
+// It accepts r||s or r||s||v, ignores v and does not verify the signer.
+// The result is secret. Clear it after use.
+func NormalizeSignatureRS(sig []byte) (rs [64]byte, err error) {
+	err = canonicalSignature(&rs, sig)
+	return rs, err
+}
+
 // canonicalSignature writes r||s to rs, with s in the lower half of the curve
 // order, from a 64-byte r||s or 65-byte r||s||v signature.
 func canonicalSignature(rs *[signatureSize]byte, sig []byte) error {
