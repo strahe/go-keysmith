@@ -14,19 +14,19 @@ const (
 // GroupPath is a path of group names joined by "/", top group first, such as
 // "admin/finance". The zero value means no group.
 //
-// Group paths are public. Each name must satisfy [ParseGroupName].
+// Group paths are public. Each name must satisfy [ValidateGroupName].
 type GroupPath struct {
 	path string
 }
 
-// ParseGroupName accepts a single name of 1 to 32 characters from a-z,
+// ValidateGroupName accepts a single name of 1 to 32 characters from a-z,
 // 0-9, ".", "_" and "-", starting with a letter or digit.
-func ParseGroupName(name string) (string, error) {
+func ValidateGroupName(name string) error {
 	if !validGroupName(name) {
-		return "", refuse(CodeBadGroup,
+		return refuse(CodeBadGroup,
 			`a group name is 1 to 32 of a-z, 0-9, ".", "_" and "-", starting with a letter or digit`)
 	}
-	return name, nil
+	return nil
 }
 
 // ParseGroupPath checks s against the rules of [GroupPath]. A path that breaks
@@ -40,7 +40,7 @@ func ParseGroupPath(s string) (GroupPath, error) {
 		return GroupPath{}, refuse(CodeBadGroup, "a group path has at most 8 names")
 	}
 	for _, name := range names {
-		if _, err := ParseGroupName(name); err != nil {
+		if err := ValidateGroupName(name); err != nil {
 			return GroupPath{}, err
 		}
 	}
@@ -70,6 +70,21 @@ func (p *GroupPath) UnmarshalText(text []byte) error {
 // IsZero reports whether p means no group.
 func (p GroupPath) IsZero() bool {
 	return p.path == ""
+}
+
+// relative returns the path still to walk from parent to target.
+func relative(parent, target GroupPath) (GroupPath, bool) {
+	if parent.IsZero() {
+		return target, true
+	}
+	if parent == target {
+		return GroupPath{}, true
+	}
+	path, ok := strings.CutPrefix(target.path, parent.path+"/")
+	if !ok {
+		return GroupPath{}, false
+	}
+	return GroupPath{path: path}, true
 }
 
 func validGroupName(name string) bool {

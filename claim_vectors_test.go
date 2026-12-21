@@ -81,26 +81,6 @@ func TestGrantDigestVectors(t *testing.T) {
 	}
 }
 
-func TestClaimBoundsBeforeSigning(t *testing.T) {
-	wallet, ref := owner(t)
-	root := ownerKey(t)
-	defer root.Destroy()
-	now := time.Unix(2, 0)
-	for _, opts := range []RootClaimOptions{
-		{ChainID: maxSafeInteger + 1, Expires: now.Add(time.Hour)},
-		{Expires: time.Unix(maxSafeInteger+1, 0)},
-		{Expires: time.Unix(-1, 0)},
-	} {
-		opts.Now = now
-		opts.Bearer = ref.Owner
-		_, _, err := root.IssueClaim(t.Context(), wallet, opts)
-		assertRefused(t, err, CodeMalformed)
-	}
-	if wallet.calls != 0 {
-		t.Fatal("invalid inputs reached the signer")
-	}
-}
-
 func TestPresentationVectors(t *testing.T) {
 	var file struct {
 		Cases []struct {
@@ -178,28 +158,5 @@ func TestAuthorizationHeaderVector(t *testing.T) {
 	header, err := c.AuthorizationHeader(t.Context(), b, cid, HeaderOptions{Now: now, ExpiresIn: expires.Sub(now)})
 	if err != nil || "Authorization: "+header != samples.Examples.E1.Header {
 		t.Fatalf("header differs from e1: %v", err)
-	}
-}
-
-func TestVerifyPresentationOwnerPresence(t *testing.T) {
-	chain, signer, opts := requestExample(t)
-	header, err := chain.AuthorizationHeader(t.Context(), signer, opts.PieceCID, HeaderOptions{Now: opts.Now})
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, _ := parseRequestHeader(t, header)
-	for _, tc := range []struct {
-		owner any
-		code  Code
-	}{
-		{nil, ""}, {false, ""}, {(Address{}).String(), CodeNotCovered}, {(Address{1}).String(), CodeNotCovered}, {"invalid", CodeMalformed}, {chain.Ref.Owner.String(), ""},
-	} {
-		opts.Piece[labelOwner] = tc.owner
-		_, err := VerifyPresentation(data, opts)
-		if tc.code != "" {
-			assertRefused(t, err, tc.code)
-		} else if err != nil {
-			t.Fatal(err)
-		}
 	}
 }

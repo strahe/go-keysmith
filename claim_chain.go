@@ -3,7 +3,6 @@ package keysmith
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"slices"
 	"time"
 )
@@ -61,21 +60,6 @@ type VerifiedClaim struct {
 	KeyCommitment      Commitment
 }
 
-func validateChainID(id uint64) error {
-	if id > maxSafeInteger {
-		return refuse(CodeMalformed, "chain id exceeds the format limit")
-	}
-	return nil
-}
-
-func unixSeconds(t time.Time) (int64, error) {
-	s := t.Unix()
-	if s < 0 || s > maxSafeInteger {
-		return 0, refuse(CodeMalformed, "invalid Unix timestamp")
-	}
-	return s, nil
-}
-
 func nowSeconds(now time.Time) (int64, error) {
 	if now.IsZero() {
 		now = time.Now()
@@ -107,16 +91,6 @@ func (c ClaimChain) clone() ClaimChain {
 		c.Links[i].PieceCID = bytes.Clone(c.Links[i].PieceCID)
 	}
 	return c
-}
-
-func uintField(name, typ string, v uint64) signField {
-	f := signField{TypedField: TypedField{name, typ}, value: v}
-	binary.BigEndian.PutUint64(f.word[24:], v)
-	return f
-}
-
-func textField(name, v string) signField {
-	return signField{TypedField: TypedField{name, "string"}, value: v, word: [32]byte(keccak256([]byte(v)))}
 }
 
 func (c ClaimChain) grantMessage(link Claim) SignRequest {
@@ -340,4 +314,29 @@ func (c ClaimChain) verifyLinks(piece ClaimLabels, unchecked *[]int) (VerifiedCl
 		ChainID:    c.ChainID, GroupKeyCommitment: c.GroupKeyCommitment, Expires: c.Expires,
 		Bearer: last.Bearer, KeyCommitment: last.KeyCommitment,
 	}, nil
+}
+
+func (v VerifiedClaim) checkPiece(l ClaimLabels, owner Address, outside Code) error {
+	if owner != v.Ref.Owner {
+		return refuse(CodeNotCovered, "piece owned by another wallet")
+	}
+	id, err := l.id()
+	if err != nil {
+		return err
+	}
+	if id != v.Ref.GroupKeyID {
+		return refuse(CodeNotCovered, "piece belongs to another group key")
+	}
+	salt, err := l.salt()
+	if err != nil {
+		return err
+	}
+	group, err := l.group()
+	if err != nil {
+		return err
+	}
+	if !v.Node.covers(group, &salt) {
+		return refuse(outside, "the claim does not cover this piece")
+	}
+	return nil
 }

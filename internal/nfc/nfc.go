@@ -1,4 +1,5 @@
-package keysmith
+// Package nfc normalizes UTF-8 using Unicode 17 or legacy Unicode 15 data.
+package nfc
 
 import (
 	"bytes"
@@ -6,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-//go:generate go run nfc_generate.go
+//go:generate go run generate.go
 
 type nfcProperty struct {
 	decomposition string
@@ -26,8 +27,8 @@ const (
 	hangulEnd   = hangulStart + nLeading*nVowels*nTrailing
 )
 
-// legacyPasswordAllowed reproduces the 30 non-starter limit of x/text NFC 15.
-func legacyPasswordAllowed(input []byte) bool {
+// LegacyAllowed reports whether input meets the 30 non-starter limit of x/text NFC 15.
+func LegacyAllowed(input []byte) bool {
 	count := 0
 	for len(input) != 0 {
 		r, n := utf8.DecodeRune(input)
@@ -56,10 +57,10 @@ type nfcRune struct {
 	class uint8
 }
 
-// normalizeNFC implements UAX #15 with fixed Unicode 17 data. In legacy mode,
+// Normalize implements UAX #15 with fixed Unicode 17 data. In legacy mode,
 // code points introduced after Unicode 15.0 behave as unassigned characters.
 // The caller validates UTF-8 and owns the result.
-func normalizeNFC(input []byte, legacy bool) []byte {
+func Normalize(input []byte, legacy bool) []byte {
 	if bytes.IndexFunc(input, func(r rune) bool { return r >= utf8.RuneSelf }) < 0 {
 		return bytes.Clone(input)
 	}

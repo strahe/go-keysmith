@@ -45,7 +45,13 @@ jobs:
 
       - name: Compile tests for linux/386
         if: matrix.go-version == '1.27.x'
-        run: CGO_ENABLED=0 GOOS=linux GOARCH=386 go test -c -o /dev/null .
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: '386'
+        run: |
+          go test -c -o /dev/null .
+          go test -c -o /dev/null ./internal/nfc
 
       - name: Vet
         run: go vet ./...
@@ -71,7 +77,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/ucd
-          key: unicode-nfc-${{ hashFiles('nfc_conformance_test.go') }}
+          key: unicode-nfc-${{ hashFiles('internal/nfc/conformance_test.go') }}
 
       - name: Check NFC against Unicode 15 and 17
         shell: bash
@@ -87,7 +93,7 @@ jobs:
                 "https://www.unicode.org/Public/$version/ucd/NormalizationTest.txt"
             fi
           done
-          go test -count=1 -v -run '^TestNFCConformance$' . | tee "$RUNNER_TEMP/nfc.log"
+          go test -count=1 -v -run '^TestNFCConformance$' ./internal/nfc | tee "$RUNNER_TEMP/nfc.log"
           for version in "${versions[@]}"; do
             grep -Fq -- "--- PASS: TestNFCConformance/$version " "$RUNNER_TEMP/nfc.log"
           done

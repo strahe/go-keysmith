@@ -144,3 +144,26 @@ func TestRequestRejectedBeforeSigning(t *testing.T) {
 		t.Fatalf("invalid or canceled request reached signer: %d calls, %v", signer.calls, err)
 	}
 }
+
+func TestVerifyPresentationOwnerPresence(t *testing.T) {
+	chain, signer, opts := requestExample(t)
+	header, err := chain.AuthorizationHeader(t.Context(), signer, opts.PieceCID, HeaderOptions{Now: opts.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := parseRequestHeader(t, header)
+	for _, tc := range []struct {
+		owner any
+		code  Code
+	}{
+		{nil, ""}, {false, ""}, {(Address{}).String(), CodeNotCovered}, {(Address{1}).String(), CodeNotCovered}, {"invalid", CodeMalformed}, {chain.Ref.Owner.String(), ""},
+	} {
+		opts.Piece[labelOwner] = tc.owner
+		_, err := VerifyPresentation(data, opts)
+		if tc.code != "" {
+			assertRefused(t, err, tc.code)
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

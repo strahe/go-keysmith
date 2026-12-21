@@ -1,7 +1,5 @@
 package keysmith
 
-import "time"
-
 const (
 	linkVersion            uint64 = 0
 	linkNode               uint64 = 1
@@ -163,23 +161,4 @@ func decodeLink(fields map[any]any) (Claim, error) {
 	link.MaxDepth = uint8(depth)
 	link.Signature, err = wireSignature(fields[linkSignature])
 	return link, err
-}
-
-func wireSignature(v any) ([65]byte, error) {
-	var sig [65]byte
-	if !copyWireBytes(sig[:], v) {
-		return [65]byte{}, refuse(CodeInvalidSignature, "a signature must be 65 bytes")
-	}
-	if err := validateWireSignature(sig); err != nil {
-		return [65]byte{}, err
-	}
-	return sig, nil
-}
-
-func wireSeconds(v any) (time.Time, error) {
-	seconds, ok := v.(uint64)
-	if !ok || seconds > maxSafeInteger {
-		return time.Time{}, refuse(CodeMalformed, "invalid Unix timestamp")
-	}
-	return time.Unix(int64(seconds), 0).UTC(), nil
 }

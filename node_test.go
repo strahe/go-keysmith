@@ -1,6 +1,9 @@
 package keysmith
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestNodeText(t *testing.T) {
 	group := mustGroup(t, "team/notes")
@@ -47,5 +50,37 @@ func TestParseNode(t *testing.T) {
 	}
 	if node != PieceNode(Salt{0xab, 0xcd}) {
 		t.Fatal("invalid text changed the node")
+	}
+}
+
+func TestNodeReaches(t *testing.T) {
+	salt := Salt{0xfa}
+	group := GroupNode(mustGroup(t, "team/a"))
+	piece := PieceNode(salt)
+	for _, tc := range []struct {
+		name   string
+		node   Node
+		labels ClaimLabels
+		want   bool
+		code   Code
+	}{
+		{"root", Node{}, ClaimLabels{labelGroup: "Bad", labelSalt: nil}, true, ""},
+		{"exact group", group, ClaimLabels{labelGroup: "team/a"}, true, ""},
+		{"child group", group, ClaimLabels{labelGroup: "team/a/notes", labelSalt: false}, true, ""},
+		{"adjacent group", group, ClaimLabels{labelGroup: "team/ab"}, false, ""},
+		{"outside group", group, nil, false, ""},
+		{"bad path", group, ClaimLabels{labelGroup: "Bad"}, false, CodeBadGroup},
+		{"piece", piece, ClaimLabels{labelSalt: strings.ToUpper(salt.String()), labelGroup: "Bad"}, true, ""},
+		{"another piece", piece, ClaimLabels{labelSalt: (Salt{}).String()}, false, ""},
+		{"missing salt", piece, nil, false, CodeMalformed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tc.node.Reaches(tc.labels)
+			if tc.code != "" {
+				assertRefused(t, err, tc.code)
+			} else if err != nil || got != tc.want {
+				t.Fatalf("Reaches = %t, %v, want %t", got, err, tc.want)
+			}
+		})
 	}
 }

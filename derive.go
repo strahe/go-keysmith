@@ -6,15 +6,14 @@ import (
 	"crypto/hkdf"
 	"crypto/sha256"
 	"errors"
-	"fmt"
-	"io"
-	"sync"
+	"strings"
 )
 
 const (
 	keySize = 32
 
 	infoGroupKey   = "foc/acl/group-key/v2"
+	infoGroup      = "foc/acl/group/v2"
 	infoCommitment = "foc/kc/v2"
 )
 
@@ -23,11 +22,11 @@ func deriveKey(secret, salt []byte, info string, size int) ([]byte, error) {
 }
 
 type deriveOptions struct {
-	commitment      *Commitment
-	password        []byte
-	hasPassword     bool
-	legacyUnicode15 bool
-	verifySigner    *bool
+	commitment             *Commitment
+	password               []byte
+	hasPassword            bool
+	legacyUnicode15        bool
+	checkSignerDeterminism *bool
 }
 
 // DeriveOption configures [DeriveGroupKey].
@@ -41,11 +40,12 @@ func WithCommitment(c Commitment) DeriveOption {
 	return func(o *deriveOptions) { o.commitment = &c }
 }
 
-// WithVerifySigner overrides the repeated signature check. Only disable it
-// without a commitment if the signer is known to be deterministic. Owner
-// and commitment checks always run.
-func WithVerifySigner(verify bool) DeriveOption {
-	return func(o *deriveOptions) { o.verifySigner = &verify }
+// WithSignerDeterminismCheck controls whether to sign twice and compare
+// the signatures. Only disable it without a commitment if the signer is
+// known to be deterministic. The owner and any supplied commitment are
+// always checked.
+func WithSignerDeterminismCheck(check bool) DeriveOption {
+	return func(o *deriveOptions) { o.checkSignerDeterminism = &check }
 }
 
 // WithPassword protects the group key with a password in addition to the
@@ -109,11 +109,11 @@ func DeriveGroupKey(ctx context.Context, signer Signer, ref GroupKeyRef, opts ..
 	}
 	sig := bytes.Clone(first)
 	defer clear(sig)
-	verify := o.commitment == nil
-	if o.verifySigner != nil {
-		verify = *o.verifySigner
+	checkDeterminism := o.commitment == nil
+	if o.checkSignerDeterminism != nil {
+		checkDeterminism = *o.checkSignerDeterminism
 	}
-	if verify {
+	if checkDeterminism {
 		second, err := signMessage(ctx, signer, req)
 		if err != nil {
 			return nil, err
@@ -170,7 +170,7 @@ func deriveFromSignature(ctx context.Context, ref GroupKeyRef, rs, digest, passw
 			"the derived key does not match the recorded commitment: "+cause+
 				"; or the signer is not deterministic, or the commitment belongs to another group key")
 	}
-	return &GroupKey{ref: ref, commitment: commitment, secret: &groupSecret{key: (*[keySize]byte)(key)}}, nil
+	return &GroupKey{ref: ref, commitment: commitment, secret: newGroupSecret(key)}, nil
 }
 
 // MatchesCommitment checks a key against a recorded format 2 commitment.
@@ -197,77 +197,59 @@ func ComputeCommitment(key []byte) (Commitment, error) {
 	return c, nil
 }
 
-// GroupKey is one group key: the secret that every piece key under it is
-// derived from. It is safe for concurrent use and must not be copied.
-//
-// The zero value holds no key and behaves as a destroyed one.
-type GroupKey struct {
-	_          noCopy
-	ref        GroupKeyRef
-	commitment Commitment
-	secret     *groupSecret
-}
-
-// groupSecret is shared by every copy of a GroupKey, so destroying one
-// destroys them all.
-type groupSecret struct {
-	mu  sync.RWMutex
-	key *[keySize]byte
-}
-
-// noCopy makes go vet report a GroupKey that is copied.
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
-
-// Ref returns the owner and id the key was derived for.
-func (k *GroupKey) Ref() GroupKeyRef {
-	return k.ref
-}
-
-// Commitment returns the public commitment to the key.
-func (k *GroupKey) Commitment() Commitment {
-	return k.commitment
-}
-
-// Destroy overwrites the key. Afterwards the methods that need the key
-// return [ErrKeyDestroyed]; Ref, Commitment and DataSetMetadata keep working.
-//
-// Destroy is best effort: copies of the key, and of the values it was derived
-// from, may remain elsewhere in memory.
-func (k *GroupKey) Destroy() {
-	if k != nil {
-		k.secret.destroy()
+// DeriveGroup returns an independent key for the given group.
+func (k *GroupKey) DeriveGroup(group GroupPath) (*HeldKey, error) {
+	if group.IsZero() {
+		return nil, refuse(CodeBadGroup, "a group requires a path")
 	}
+	return k.Holding().WriteTarget(group)
 }
 
-func (s *groupSecret) destroy() {
-	if s == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.key != nil {
-		clear(s.key[:])
-		s.key = nil
-	}
+// WriteTarget derives an independent holding for an absolute group path.
+// The zero path selects the held group itself. A piece cannot be a target.
+func (k *HeldKey) WriteTarget(group GroupPath) (*HeldKey, error) {
+	var child *HeldKey
+	err := k.secret.withKey(func(key []byte) error {
+		if _, piece := k.desc.Node.Salt(); piece {
+			return refuse(CodeNotCovered, "a piece key cannot write another piece")
+		}
+		parent, _ := k.desc.Node.Group()
+		if group.IsZero() {
+			group = parent
+		}
+		path, ok := relative(parent, group)
+		if !ok {
+			return refuse(CodeNotCovered, "the target lies outside the held group")
+		}
+		node, err := groupNode(key, path)
+		if err != nil {
+			return err
+		}
+		if path.IsZero() {
+			node = bytes.Clone(node)
+		}
+		child = hold(Descriptor{Ref: k.desc.Ref, Node: GroupNode(group)}, node)
+		return nil
+	})
+	return child, err
 }
 
-// Format prints a placeholder instead of the key.
-func (k *GroupKey) Format(f fmt.State, _ rune) {
-	_, _ = io.WriteString(f, "GroupKey(redacted)")
-}
-
-// withKey calls fn with the key, which fn must not keep or modify.
-func (s *groupSecret) withKey(fn func(key []byte) error) error {
-	if s == nil {
-		return ErrKeyDestroyed
+// groupNode returns the key of group: groupKey itself for the zero group,
+// otherwise a new key derived one name at a time.
+func groupNode(groupKey []byte, group GroupPath) ([]byte, error) {
+	node := groupKey
+	if group.IsZero() {
+		return node, nil
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.key == nil {
-		return ErrKeyDestroyed
+	for name := range strings.SplitSeq(group.path, "/") {
+		next, err := deriveKey(node, nil, infoGroup+name, keySize)
+		if &node[0] != &groupKey[0] {
+			clear(node)
+		}
+		if err != nil {
+			return nil, err
+		}
+		node = next
 	}
-	return fn(s.key[:])
+	return node, nil
 }

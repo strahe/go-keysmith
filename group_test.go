@@ -5,6 +5,15 @@ import (
 	"testing"
 )
 
+func mustGroup(t *testing.T, path string) GroupPath {
+	t.Helper()
+	group, err := ParseGroupPath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return group
+}
+
 func TestParseGroupPathAcceptsGroupNames(t *testing.T) {
 	accepted := []string{
 		"a",
@@ -29,14 +38,14 @@ func TestParseGroupPathAcceptsGroupNames(t *testing.T) {
 	}
 }
 
-func TestParseGroupName(t *testing.T) {
+func TestValidateGroupName(t *testing.T) {
 	for _, name := range []string{"v1.2_beta-3", strings.Repeat("0", 32)} {
-		if got, err := ParseGroupName(name); err != nil || got != name {
-			t.Fatalf("ParseGroupName(%q) = %q, %v", name, got, err)
+		if err := ValidateGroupName(name); err != nil {
+			t.Fatalf("ValidateGroupName(%q): %v", name, err)
 		}
 	}
 	for _, name := range []string{"", "team/notes", "Team", ".hidden", strings.Repeat("a", 33)} {
-		_, err := ParseGroupName(name)
+		err := ValidateGroupName(name)
 		assertRefused(t, err, CodeBadGroup, name)
 	}
 }
@@ -95,4 +104,19 @@ func TestZeroGroupPathMeansNoGroup(t *testing.T) {
 	if !p.IsZero() || p.String() != "" {
 		t.Fatalf("zero GroupPath = %q, zero %t", p.String(), p.IsZero())
 	}
+}
+
+func FuzzParseGroupPath(f *testing.F) {
+	for _, seed := range []string{"", "a", "admin/finance", "a/b/c/d/e/f/g/h/i", "Team", "caf\u00e9", "a//b", "x\xed\xa0\x80"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		p, err := ParseGroupPath(s)
+		if err != nil {
+			return
+		}
+		if p.String() != s {
+			t.Fatalf("ParseGroupPath(%q) = %q", s, p.String())
+		}
+	})
 }

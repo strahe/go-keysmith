@@ -287,28 +287,3 @@ func VerifyPresentation(data []byte, opts VerifyOptions) (VerifiedClaim, error) 
 	}
 	return claim, nil
 }
-
-func (v VerifiedClaim) checkPiece(l ClaimLabels, owner Address, outside Code) error {
-	if owner != v.Ref.Owner {
-		return refuse(CodeNotCovered, "piece owned by another wallet")
-	}
-	id, err := l.id()
-	if err != nil {
-		return err
-	}
-	if id != v.Ref.GroupKeyID {
-		return refuse(CodeNotCovered, "piece belongs to another group key")
-	}
-	salt, err := l.salt()
-	if err != nil {
-		return err
-	}
-	group, err := l.group()
-	if err != nil {
-		return err
-	}
-	if !v.Node.covers(group, &salt) {
-		return refuse(outside, "the claim does not cover this piece")
-	}
-	return nil
-}

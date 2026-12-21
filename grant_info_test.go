@@ -7,6 +7,64 @@ import (
 	"testing"
 )
 
+func TestGrantInfo(t *testing.T) {
+	wire, aad := grantSample(t, "pieceGrant")
+	g, err := ParseGrant(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Info = map[string]any{
+		"pieceCid": []byte{1, 2, 3},
+		"node":     "groupKey",
+		"owner":    "untrusted",
+		"0":        "v1",
+		"labels":   []any{nil, true, map[any]any{"count": uint64(2)}},
+	}
+	encoded, err := g.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := ParseGrant(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(decoded, g) {
+		t.Fatal("informational fields failed to round trip separately from the grant")
+	}
+	if got, err := decoded.aad(); err != nil || !bytes.Equal(got, aad) {
+		t.Fatalf("informational fields changed authenticated data: %v", err)
+	}
+}
+
+func TestGrantInfoNumbers(t *testing.T) {
+	wire, _ := grantSample(t, "grant")
+	g, err := ParseGrant(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		value     float64
+		shortest  []byte
+		alternate []byte
+	}{
+		{2, []byte{2}, []byte{0xf9, 0x40, 0}},
+		{3 * 0x1p-24, []byte{0xf9, 0, 3}, []byte{0xfa, 0x34, 0x40, 0, 0}},
+	} {
+		g.Info = map[string]any{"weight": tc.value}
+		encoded, err := g.MarshalBinary()
+		if err != nil || !bytes.HasSuffix(encoded, tc.shortest) {
+			t.Fatalf("unexpected encoding of weight %g: %v", tc.value, err)
+		}
+		if _, err := ParseGrant(encoded); err != nil {
+			t.Fatal(err)
+		}
+		alternative := encoded[:len(encoded)-len(tc.shortest)]
+		alternative = append(alternative, tc.alternate...)
+		_, err = ParseGrant(alternative)
+		assertRefused(t, err, CodeMalformed)
+	}
+}
+
 // Extend the upstream map with "n": {"x": 2} and "z": <raw CBOR>.
 func grantWithInfo(wire, raw []byte) []byte {
 	data := append(bytes.Clone(wire), 0x61, 'n', 0xa1, 0x61, 'x', 2, 0x61, 'z')

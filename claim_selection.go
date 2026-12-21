@@ -6,32 +6,9 @@ import (
 	"time"
 )
 
-// Reaches reports whether n covers a piece within the same group key.
-// A piece node checks only the salt, a group checks only the path, and the
-// root reaches every piece. It does not check the owner or group key id.
-func (n Node) Reaches(labels ClaimLabels) (bool, error) {
-	if n.piece {
-		salt, err := labels.salt()
-		return err == nil && n.covers(GroupPath{}, &salt), err
-	}
-	if n.IsRoot() {
-		return true, nil
-	}
-	group, err := labels.group()
-	return err == nil && n.covers(group, nil), err
-}
-
-func (n Node) covers(group GroupPath, salt *Salt) bool {
-	if n.piece {
-		return salt != nil && n.salt == *salt
-	}
-	_, ok := relative(n.group, group)
-	return ok
-}
-
-// GrantTarget identifies the piece or group for [PickGrant]. Construct it
+// ClaimTarget identifies the piece or group for [PickClaim]. Construct it
 // with [PieceTarget] or [GroupTarget].
-type GrantTarget struct {
+type ClaimTarget struct {
 	ref     GroupKeyRef
 	group   GroupPath
 	isGroup bool
@@ -41,8 +18,8 @@ type GrantTarget struct {
 
 // PieceTarget selects a piece. If the labels omit the owner, owner must
 // identify the expected wallet. If both name an owner, they must agree.
-func PieceTarget(labels ClaimLabels, owner *Address) GrantTarget {
-	t := GrantTarget{labels: maps.Clone(labels)}
+func PieceTarget(labels ClaimLabels, owner *Address) ClaimTarget {
+	t := ClaimTarget{labels: maps.Clone(labels)}
 	if owner != nil {
 		t.ref.Owner = *owner
 		t.pinned = true
@@ -51,11 +28,11 @@ func PieceTarget(labels ClaimLabels, owner *Address) GrantTarget {
 }
 
 // GroupTarget selects a group under ref. The zero path selects the root.
-func GroupTarget(ref GroupKeyRef, group GroupPath) GrantTarget {
-	return GrantTarget{ref: ref, group: group, isGroup: true}
+func GroupTarget(ref GroupKeyRef, group GroupPath) ClaimTarget {
+	return ClaimTarget{ref: ref, group: group, isGroup: true}
 }
 
-func (t GrantTarget) resolve() (GroupKeyRef, GroupPath, *Salt, error) {
+func (t ClaimTarget) resolve() (GroupKeyRef, GroupPath, *Salt, error) {
 	if t.isGroup {
 		return t.ref, t.group, nil, nil
 	}
@@ -86,11 +63,11 @@ func (t GrantTarget) resolve() (GroupKeyRef, GroupPath, *Salt, error) {
 	return t.ref, group, &salt, nil
 }
 
-// PickGrant returns the index of the narrowest live claim covering target
+// PickClaim returns the index of the narrowest live claim covering target
 // on chainID, or -1 and nil if none does. A matching piece takes precedence
 // over every group, then deeper groups win. Ties favor the latest expiry.
 // A zero now uses the system clock.
-func PickGrant(claims []VerifiedClaim, target GrantTarget, chainID uint64, now time.Time) (int, error) {
+func PickClaim(claims []VerifiedClaim, target ClaimTarget, chainID uint64, now time.Time) (int, error) {
 	if err := validateChainID(chainID); err != nil {
 		return -1, err
 	}

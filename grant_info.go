@@ -1,7 +1,6 @@
 package keysmith
 
 import (
-	"bytes"
 	"errors"
 
 	"github.com/fxamacker/cbor/v2"
@@ -11,7 +10,36 @@ import (
 // array or map keys. [Grant.MarshalBinary] validates the bytes before use.
 type RawGrantField []byte
 
-type checkedField []byte
+func addGrantInfo(fields map[any]any, info map[string]any) error {
+	for name, value := range info {
+		if raw, ok := value.(RawGrantField); ok {
+			if !validGrantField(raw) {
+				return refuse(CodeMalformed, "invalid grant extension")
+			}
+			value = checkedField(raw)
+		}
+		fields[name] = value
+	}
+	return nil
+}
+
+func readGrantInfo(fields map[any]any) (map[string]any, error) {
+	var info map[string]any
+	for key, value := range fields {
+		if isFixedGrantField(key) {
+			continue
+		}
+		name, ok := key.(string)
+		if !ok {
+			return nil, refuse(CodeMalformed, "unknown grant field")
+		}
+		if info == nil {
+			info = make(map[string]any)
+		}
+		info[name] = value
+	}
+	return info, nil
+}
 
 func decodeGrantFields(data []byte) (map[any]any, error) {
 	if cborDecErr != nil {
@@ -68,14 +96,6 @@ func (k *encodedKey) UnmarshalCBOR(b []byte) error {
 }
 
 func (k encodedKey) MarshalCBOR() ([]byte, error) { return []byte(k.wire), nil }
-
-func canonicalContainer(data []byte, v any) bool {
-	if cborEncErr != nil {
-		return false
-	}
-	b, err := cborEnc.Marshal(v)
-	return err == nil && bytes.Equal(b, data)
-}
 
 func validGrantField(data []byte) bool {
 	return validInfoItem(data, 1)

@@ -1,5 +1,6 @@
 # AGENTS.md
 
-go-keysmith is a Go port of format 2 of `@filoz/keysmith`: it derives group keys and piece keys for Filecoin Onchain Cloud data from a wallet signature, and reads and writes the labels that go with them. It is a single package, `keysmith`, at the repository root.
+The only public package is `keysmith` at the repository root.
+Unicode normalization lives in `internal/nfc`.
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing anything: it has the commands, the compatibility rules and the way to update the test vectors.
+Read [CONTRIBUTING.md](.github/CONTRIBUTING.md) before making changes.
