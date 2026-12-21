@@ -29,6 +29,18 @@ func TestParseGroupPathAcceptsGroupNames(t *testing.T) {
 	}
 }
 
+func TestParseGroupName(t *testing.T) {
+	for _, name := range []string{"v1.2_beta-3", strings.Repeat("0", 32)} {
+		if got, err := ParseGroupName(name); err != nil || got != name {
+			t.Fatalf("ParseGroupName(%q) = %q, %v", name, got, err)
+		}
+	}
+	for _, name := range []string{"", "team/notes", "Team", ".hidden", strings.Repeat("a", 33)} {
+		_, err := ParseGroupName(name)
+		assertRefused(t, err, CodeBadGroup, name)
+	}
+}
+
 func TestParseGroupPathRefusesOtherNames(t *testing.T) {
 	refused := []string{
 		"",
@@ -64,8 +76,8 @@ func TestParseGroupPathRefusesOtherNames(t *testing.T) {
 func TestParseGroupPathLimits(t *testing.T) {
 	const eight = "a/b/c/d/e/f/g/h"
 	longest := strings.Repeat("a", 32) + "/" + strings.Repeat("b", 32) + "/" + strings.Repeat("c", 32) + "/" + strings.Repeat("d", 29)
-	if len(longest) != maxGroupPathLength {
-		t.Fatalf("test path is %d bytes, want %d", len(longest), maxGroupPathLength)
+	if len(longest) != MaxGroupPathLength {
+		t.Fatalf("test path is %d bytes, want %d", len(longest), MaxGroupPathLength)
 	}
 	for _, path := range []string{eight, longest} {
 		if _, err := ParseGroupPath(path); err != nil {

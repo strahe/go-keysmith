@@ -21,6 +21,9 @@ func TestDataSetMetadataVector(t *testing.T) {
 	if err != nil || !ok || commitment != key.Commitment() {
 		t.Fatalf("CommitmentOf = %s, %t, %v", commitment, ok, err)
 	}
+	if got := DataSetMetadata(key.Ref(), commitment); !maps.Equal(got, want) {
+		t.Fatalf("data set metadata from reference and commitment = %v, want %v", got, want)
+	}
 }
 
 func TestDataSetMetadataReaders(t *testing.T) {
@@ -53,7 +56,7 @@ func TestDataSetMetadataReaders(t *testing.T) {
 	if ok {
 		t.Fatal("a malformed foc/gkid reported as present")
 	}
-	_, ok, err = CommitmentOf(map[string]string{metadataCommitment: "v2.00"})
+	_, ok, err = CommitmentOf(map[string]string{CommitmentKey: "v2.00"})
 	assertRefused(t, err, CodeMalformed, "v2.00")
 	if ok {
 		t.Fatal("a malformed foc/kc reported as present")
@@ -61,6 +64,6 @@ func TestDataSetMetadataReaders(t *testing.T) {
 
 	_, _, err = GroupKeyIDOf(map[string]string{labelGroupKey: ""})
 	assertRefused(t, err, CodeMalformed)
-	_, _, err = CommitmentOf(map[string]string{metadataCommitment: ""})
+	_, _, err = CommitmentOf(map[string]string{CommitmentKey: ""})
 	assertRefused(t, err, CodeMalformed)
 }

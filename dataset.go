@@ -1,15 +1,20 @@
 package keysmith
 
-const metadataCommitment = "foc/kc"
+// CommitmentKey names the group key commitment in data set metadata.
+const CommitmentKey = "foc/kc"
 
-// DataSetMetadata returns the two entries to record in the metadata of a data
-// set that holds this group key's pieces: its id under "foc/gkid" and its
-// commitment under "foc/kc". Record them when the data set is created.
-func (k *GroupKey) DataSetMetadata() map[string]string {
+// DataSetMetadata builds the entries for a new data set from the group key
+// reference and the root commitment, including for a delegate.
+func DataSetMetadata(ref GroupKeyRef, commitment Commitment) map[string]string {
 	return map[string]string{
-		labelGroupKey:      k.ref.GroupKeyID.String(),
-		metadataCommitment: k.commitment.String(),
+		labelGroupKey: ref.GroupKeyID.String(),
+		CommitmentKey: commitment.String(),
 	}
+}
+
+// DataSetMetadata returns the entries for a new data set under this key.
+func (k *GroupKey) DataSetMetadata() map[string]string {
+	return DataSetMetadata(k.ref, k.commitment)
 }
 
 // GroupKeyIDOf returns the group key id that a data set's metadata records
@@ -28,7 +33,7 @@ func GroupKeyIDOf(dataSetMetadata map[string]string) (id GroupKeyID, ok bool, er
 // records under "foc/kc". ok is false if it records none. A commitment
 // written by keysmith 0.1.0 is refused with [ErrFormat1].
 func CommitmentOf(dataSetMetadata map[string]string) (c Commitment, ok bool, err error) {
-	text, ok := dataSetMetadata[metadataCommitment]
+	text, ok := dataSetMetadata[CommitmentKey]
 	if !ok {
 		return c, false, nil
 	}

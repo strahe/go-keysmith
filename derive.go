@@ -239,10 +239,15 @@ func (k *GroupKey) Commitment() Commitment {
 // Destroy is best effort: copies of the key, and of the values it was derived
 // from, may remain elsewhere in memory.
 func (k *GroupKey) Destroy() {
-	if k == nil || k.secret == nil {
+	if k != nil {
+		k.secret.destroy()
+	}
+}
+
+func (s *groupSecret) destroy() {
+	if s == nil {
 		return
 	}
-	s := k.secret
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.key != nil {
@@ -257,8 +262,7 @@ func (k *GroupKey) Format(f fmt.State, _ rune) {
 }
 
 // withKey calls fn with the key, which fn must not keep or modify.
-func (k *GroupKey) withKey(fn func(key []byte) error) error {
-	s := k.secret
+func (s *groupSecret) withKey(fn func(key []byte) error) error {
 	if s == nil {
 		return ErrKeyDestroyed
 	}
