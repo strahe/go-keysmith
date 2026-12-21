@@ -20,11 +20,18 @@ func AgreementPublicKey(privateKey []byte) ([]byte, error) {
 	return sk.PubKey().SerializeUncompressed(), nil
 }
 
-func agreementKey(privateKey []byte) (*secp256k1.PrivateKey, error) {
+func checkPrivateKey(privateKey []byte) error {
 	var check secp256k1.ModNScalar
 	defer check.Zero()
 	if len(privateKey) != 32 || check.SetByteSlice(privateKey) || check.IsZero() {
-		return nil, refuse(CodeMalformed, "expected a valid secp256k1 private key")
+		return refuse(CodeMalformed, "expected a valid secp256k1 private key")
+	}
+	return nil
+}
+
+func agreementKey(privateKey []byte) (*secp256k1.PrivateKey, error) {
+	if err := checkPrivateKey(privateKey); err != nil {
+		return nil, err
 	}
 	seed, err := deriveKey(privateKey, nil, "foc/acl/ecdh/v2", 48)
 	if err != nil {

@@ -1,6 +1,5 @@
-// Package keysmith derives the encryption keys of Filecoin Onchain Cloud data
-// from a wallet signature. It is a Go port of format 2 of @filoz/keysmith
-// and derives the same keys.
+// Package keysmith derives and shares encryption keys and authorizes reads
+// of Filecoin Onchain Cloud data. It implements format 2 of @filoz/keysmith.
 //
 // A wallet owns any number of group keys, each named by a [GroupKeyRef]. The
 // wallet signs a fixed EIP-712 message for the group key. A [Signer] can
@@ -14,8 +13,6 @@
 // A [GroupPath] places a piece in a group below the group key, such as
 // "admin/finance". Each group has its own key, derived from its parent's.
 //
-// [HeldKey.WrapTo] shares a root, group or piece key with the holder of
-// an [AgreementPublicKey]. The recipient opens it with [Grant.Unwrap].
 // A Filecoin Encryption Envelope (FEE) implementation encrypts each piece
 // and stores its labels.
 //
@@ -35,6 +32,19 @@
 // with [WithPassword]. See [WithLegacyUnicode15] for recovery without a
 // recorded commitment. Pass the app_metadata header of a piece's envelope
 // to [ParsePieceLabels], then call [GroupKey.OpenPiece] for the piece's key.
+//
+// # Sharing and read authorization
+//
+// For decryption alone, share a [HeldKey] with [HeldKey.WrapTo] and
+// [Grant.Unwrap]. A [Delivery] pairs the grant with a [ClaimChain] from
+// [GroupKey.IssueClaim] or [HeldKey.Delegate]. [InspectDelivery] checks the
+// chain before download. [OpenDelivery] completes any deferred checks and
+// unwraps the key. An expired delivery can still decrypt existing data.
+//
+// [PickGrant] selects the narrowest live claim covering a target. The final
+// bearer uses [ClaimChain.AuthorizationHeader] to request one CID. A provider
+// decodes the header's base64url payload and calls [VerifyPresentation] with
+// the requested CID, the stored labels and the provider's network.
 //
 // # Security
 //

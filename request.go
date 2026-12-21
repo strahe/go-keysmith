@@ -281,14 +281,14 @@ func VerifyPresentation(data []byte, opts VerifyOptions) (VerifiedClaim, error) 
 		return VerifiedClaim{}, err
 	}
 	if named {
-		if err := claim.checkPiece(opts.Piece, owner); err != nil {
+		if err := claim.checkPiece(opts.Piece, owner, CodeNotCovered); err != nil {
 			return VerifiedClaim{}, err
 		}
 	}
 	return claim, nil
 }
 
-func (v VerifiedClaim) checkPiece(l ClaimLabels, owner Address) error {
+func (v VerifiedClaim) checkPiece(l ClaimLabels, owner Address, outside Code) error {
 	if owner != v.Ref.Owner {
 		return refuse(CodeNotCovered, "piece owned by another wallet")
 	}
@@ -310,7 +310,7 @@ func (v VerifiedClaim) checkPiece(l ClaimLabels, owner Address) error {
 		return err
 	}
 	if !ok {
-		return refuse(CodeNotCovered, "the claim does not cover this piece")
+		return refuse(outside, "the claim does not cover this piece")
 	}
 	return nil
 }

@@ -4,9 +4,9 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/strahe/go-keysmith.svg)](https://pkg.go.dev/github.com/strahe/go-keysmith)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue)](#license)
 
-Go port of [`@filoz/keysmith`](https://github.com/FilOzone/synapse-sdk/tree/master/packages/keysmith), the key derivation of Filecoin Onchain Cloud.
+Go port of [`@filoz/keysmith`](https://github.com/FilOzone/synapse-sdk/tree/master/packages/keysmith) for Filecoin Onchain Cloud.
 
-go-keysmith derives encryption keys from a wallet signature and an optional password. It reads and writes the labels that let a reader derive each key again. A Filecoin Encryption Envelope (FEE) implementation such as [go-fee](https://github.com/filecoin-project/go-fee) encrypts the data.
+go-keysmith derives encryption keys from a wallet signature and an optional password, shares keys with other wallets, and signs and verifies requests to read restricted data. A Filecoin Encryption Envelope (FEE) implementation such as [go-fee](https://github.com/filecoin-project/go-fee) encrypts the data.
 
 ## Status
 
@@ -29,9 +29,9 @@ go get github.com/strahe/go-keysmith
 
 Requires Go 1.26 or later.
 
-## Usage
+## Owner workflow
 
-The owner's wallet must sign deterministically with secp256k1 (RFC 6979). Implement `keysmith.Signer` using `req.Digest()` for a local key or `req.TypedData()` for an EIP-712 wallet.
+The owner's wallet must sign deterministically with secp256k1 (RFC 6979). Implement `keysmith.Signer` using `req.Digest()` for a local key or `req.TypedData()` for an EIP-712 wallet. Smart contract wallets, randomized signatures and personal message signing cannot derive group keys.
 
 ```go
 ctx := context.Background()
@@ -59,21 +59,25 @@ pieceKey, err = groupKey.OpenPiece(labels)
 
 Checks of `err`, `hasID` and `hasCommitment` are left out. [`example_test.go`](example_test.go) is the complete program, with a signer for a local key.
 
-## Scope
+## Share a key
 
-Supported:
+A `Grant` wraps a key for one recipient. A `ClaimChain` authorizes the recipient to fetch data from a storage provider. Send both to the recipient as a `Delivery`.
 
-- deriving a group key, with an optional password;
-- deriving piece keys, directly under the group key or under a group path;
-- writing and reading piece labels and data set metadata;
-- wrapping and unwrapping root, group and piece keys for other wallets;
-- issuing, delegating, verifying and selecting read claims;
-- signing and verifying read requests for a single CID or a grant's scope.
+1. The recipient supplies their wallet address and the public key returned by `AgreementPublicKey`.
+2. The owner calls `GroupKey.IssueClaim` for that address. A holder with permission to delegate can use `HeldKey.Delegate` to narrow the scope. Both return a chain and a key for its final node.
+3. Call `HeldKey.WrapTo` with the recipient's agreement public key and encode the chain and grant with `Delivery.MarshalBinary`.
 
-Not supported:
+A root key covers all its pieces, including ungrouped ones. The key for `team` can read and write within that group and its descendants. A single piece key can only read the piece identified by its salt.
 
-- delivery credentials;
-- smart contract wallets, signers with randomized nonces, and wallets that support only personal message signing.
+## Fetch a restricted piece
+
+When a delegation narrows a group to one piece, checking that the piece belongs to the group requires its envelope labels.
+
+1. Call `InspectDelivery` with the recipient's address and the delivery bytes. Check the expected owner, group key id and network. `UncheckedLinks` lists the links that still need labels.
+2. If the chain has not expired, call its `AuthorizationHeader` method with the recipient's signer and the requested binary CID. Send the resulting `FOC-Grant` value in the provider's `Authorization` header. Keep the delivery private.
+3. Read the labels from the downloaded envelope. Pass them in `OpenOptions.Piece` to `OpenDelivery` with the recipient's private key and the delivery bytes. Call `OpenPiece` on the returned key and authenticate the contents by decrypting the envelope.
+
+Use a single CID for ordinary downloads. `ScopeAuthorizationHeader` lets anyone who sees the header fetch **every piece the chain covers** until it expires. Use it only when the recipient may read the entire scope.
 
 ## Security
 
