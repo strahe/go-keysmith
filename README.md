@@ -6,7 +6,7 @@
 
 Go port of [`@filoz/keysmith`](https://github.com/FilOzone/synapse-sdk/tree/master/packages/keysmith), the key derivation of Filecoin Onchain Cloud.
 
-From one wallet signature, go-keysmith derives the keys that encrypt data in Filecoin Encryption Envelope (FEE) format, and it writes and reads the labels that let a reader derive each key again. No key is stored. It does not encrypt: a FEE implementation such as [go-fee](https://github.com/filecoin-project/go-fee) does that.
+go-keysmith derives encryption keys from a wallet signature and an optional password. It reads and writes the labels that let a reader derive each key again. A Filecoin Encryption Envelope (FEE) implementation such as [go-fee](https://github.com/filecoin-project/go-fee) encrypts the data.
 
 ## Status
 
@@ -18,7 +18,7 @@ go-keysmith implements format 2 as defined by `@filoz/keysmith` 0.3.1 ([synapse-
 
 - This is checked against upstream's test vectors, pinned by hash in [`testdata`](testdata).
 - The keys derived for format 2 do not change between releases, and whatever a tagged release reads, later releases read too.
-- Passwords use Unicode 17 NFC on all supported Go versions. To recover an older key, supply the original password and the recorded commitment. See [WithLegacyUnicode15](https://pkg.go.dev/github.com/strahe/go-keysmith#WithLegacyUnicode15) for recovery without a commitment.
+- Passwords use Unicode 17 NFC on all supported Go versions. To recover an older key, pass `WithPassword(original)` and `WithCommitment(recorded)`. If the commitment is unavailable, use `WithPassword(original)` with `WithLegacyUnicode15()` only for Unicode 15 recovery and authenticate existing ciphertext before trusting the result.
 - Data written by keysmith 0.1.0 (format 1) is refused, and so is a piece written by keysmith 0.2 under a group path that 0.3.0 no longer allows.
 
 ## Install
@@ -31,13 +31,15 @@ Requires Go 1.26 or later.
 
 ## Usage
 
+The owner's wallet must sign deterministically with secp256k1 (RFC 6979). Implement `keysmith.Signer` using `req.Digest()` for a local key or `req.TypedData()` for an EIP-712 wallet.
+
 ```go
-// signer signs for the wallet at address owner: see keysmith.Signer.
+ctx := context.Background()
 ref := keysmith.GroupKeyRef{Owner: owner, GroupKeyID: keysmith.NewGroupKeyID()}
 
 // Create the group key, and record its metadata on the data set that will
 // hold its pieces.
-groupKey, err := keysmith.DeriveGroupKey(signer, ref)
+groupKey, err := keysmith.DeriveGroupKey(ctx, signer, ref)
 dataSetMetadata := groupKey.DataSetMetadata()
 
 // Write: every piece gets a fresh key. Encrypt the piece with pieceKey and
@@ -49,7 +51,7 @@ appMetadata := labels.AppMetadata()
 // metadata, then the piece key from the labels in the envelope.
 id, hasID, err := keysmith.GroupKeyIDOf(dataSetMetadata)
 commitment, hasCommitment, err := keysmith.CommitmentOf(dataSetMetadata)
-groupKey, err = keysmith.DeriveGroupKey(signer,
+groupKey, err = keysmith.DeriveGroupKey(ctx, signer,
 	keysmith.GroupKeyRef{Owner: owner, GroupKeyID: id}, keysmith.WithCommitment(commitment))
 labels, err = keysmith.ParsePieceLabels(appMetadata)
 pieceKey, err = groupKey.OpenPiece(labels)
@@ -68,7 +70,7 @@ Supported, for the wallet that owns the data:
 Not supported:
 
 - sharing keys with other wallets (grants) and read credentials (claims);
-- signers other than a secp256k1 key that signs a 32-byte digest deterministically (RFC 6979): smart contract wallets, signers with randomized nonces, and wallets that offer only typed-data or message signing.
+- smart contract wallets, signers with randomized nonces, and wallets that support only personal message signing.
 
 ## Security
 

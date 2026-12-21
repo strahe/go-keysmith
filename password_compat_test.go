@@ -72,7 +72,7 @@ func TestPasswordCompatibility(t *testing.T) {
 func checkPasswordKey(t *testing.T, labels PieceLabels, want passwordResult, calls int, opts ...DeriveOption) {
 	t.Helper()
 	signer, ref := owner(t)
-	key, err := DeriveGroupKey(signer, ref, opts...)
+	key, err := DeriveGroupKey(t.Context(), signer, ref, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func checkPasswordKey(t *testing.T, labels PieceLabels, want passwordResult, cal
 func TestPasswordRecoveryCommitmentMismatch(t *testing.T) {
 	signer, ref := owner(t)
 	const password = "\U000105d2\u0307"
-	key, err := DeriveGroupKey(signer, ref, WithPassword([]byte(password)), WithCommitment(Commitment{}))
+	key, err := DeriveGroupKey(t.Context(), signer, ref, WithPassword([]byte(password)), WithCommitment(Commitment{}))
 	assertRefused(t, err, CodeCommitmentMismatch, password)
 	if key != nil || signer.calls != 1 {
 		t.Fatal("mismatch must return no key and request only one signature")
@@ -111,7 +111,7 @@ func TestLegacyUnicode15Options(t *testing.T) {
 		{WithPassword([]byte("test")), WithCommitment(Commitment{}), WithLegacyUnicode15()},
 	} {
 		signer, ref := owner(t)
-		key, err := DeriveGroupKey(signer, ref, opts...)
+		key, err := DeriveGroupKey(t.Context(), signer, ref, opts...)
 		assertRefused(t, err, CodeMalformed)
 		if key != nil || signer.calls != 0 {
 			t.Fatal("invalid legacy options must fail before signing")

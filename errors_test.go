@@ -10,6 +10,12 @@ import (
 // sentinels maps each error code, spelled as upstream spells it, to the value
 // callers match with errors.Is.
 var sentinels = map[Code]*Error{
+	"expired":                  ErrExpired,
+	"needs-piece-labels":       ErrNeedsPieceLabels,
+	"piece-mismatch":           ErrPieceMismatch,
+	"unwrap-failed":            ErrUnwrapFailed,
+	"widens":                   ErrWidens,
+	"wrong-bearer":             ErrWrongBearer,
 	"malformed":                ErrMalformed,
 	"bad-group":                ErrBadGroup,
 	"format-1":                 ErrFormat1,

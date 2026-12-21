@@ -25,7 +25,7 @@ type pieceVector struct {
 func ownerKey(t *testing.T) *GroupKey {
 	t.Helper()
 	signer, ref := owner(t)
-	key, err := DeriveGroupKey(signer, ref)
+	key, err := DeriveGroupKey(t.Context(), signer, ref)
 	if err != nil {
 		t.Fatal(err)
 	}

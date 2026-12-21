@@ -2,6 +2,7 @@ package keysmith
 
 import (
 	"bytes"
+	"context"
 	"crypto/hkdf"
 	"crypto/sha256"
 	"errors"
@@ -21,34 +22,12 @@ func deriveKey(secret, salt []byte, info string, size int) ([]byte, error) {
 	return hkdf.Key(sha256.New, secret, salt, info, size)
 }
 
-// Signer signs with the wallet that owns a group key.
-//
-// SignHash returns the secp256k1 ECDSA signature of a 32-byte digest as 64
-// bytes r||s or 65 bytes r||s||v. It must be deterministic as in RFC 6979: the
-// group key is derived from the signature, so a signer that answers the same
-// digest with a different signature produces a different key. Contract
-// accounts and smart wallets cannot be used.
-//
-// The signature is the root secret of the group key. A signer must not log
-// or store what it returns. It sees only the digest, not the message behind
-// it.
-type Signer interface {
-	SignHash(hash []byte) ([]byte, error)
-}
-
-// SignerFunc adapts a function to a [Signer].
-type SignerFunc func(hash []byte) ([]byte, error)
-
-// SignHash calls f.
-func (f SignerFunc) SignHash(hash []byte) ([]byte, error) {
-	return f(hash)
-}
-
 type deriveOptions struct {
 	commitment      *Commitment
 	password        []byte
 	hasPassword     bool
 	legacyUnicode15 bool
+	verifySigner    *bool
 }
 
 // DeriveOption configures [DeriveGroupKey].
@@ -60,6 +39,13 @@ type DeriveOption func(*deriveOptions)
 // Both checks use the same wallet signature.
 func WithCommitment(c Commitment) DeriveOption {
 	return func(o *deriveOptions) { o.commitment = &c }
+}
+
+// WithVerifySigner overrides the repeated signature check. Only disable it
+// without a commitment if the signer is known to be deterministic. Owner
+// and commitment checks always run.
+func WithVerifySigner(verify bool) DeriveOption {
+	return func(o *deriveOptions) { o.verifySigner = &verify }
 }
 
 // WithPassword protects the group key with a password in addition to the
@@ -94,7 +80,7 @@ func WithLegacyUnicode15() DeriveOption {
 // DeriveGroupKey asks signer to sign for the group key named by ref and
 // derives the key from the signature.
 //
-// Without [WithCommitment] the signer signs twice and the signatures are
+// By default, without [WithCommitment] the signer signs twice and the signatures are
 // compared, which catches a non-deterministic signer before any data depends
 // on the key. Pass the recorded commitment on every later call.
 //
@@ -103,7 +89,7 @@ func WithLegacyUnicode15() DeriveOption {
 // signed; [ErrNonDeterministicSigner], [ErrInvalidSignature] and
 // [ErrWrongSigner] for the signature; [ErrCommitmentMismatch] for a key that
 // is not the one recorded.
-func DeriveGroupKey(signer Signer, ref GroupKeyRef, opts ...DeriveOption) (*GroupKey, error) {
+func DeriveGroupKey(ctx context.Context, signer Signer, ref GroupKeyRef, opts ...DeriveOption) (*GroupKey, error) {
 	var o deriveOptions
 	for _, opt := range opts {
 		if opt != nil {
@@ -117,15 +103,20 @@ func DeriveGroupKey(signer Signer, ref GroupKeyRef, opts ...DeriveOption) (*Grou
 	defer clear(password)
 	defer clear(legacy)
 
-	digest := groupKeyDigest(ref)
-	first, err := signer.SignHash(bytes.Clone(digest))
+	req := ref.Message()
+	digest := req.Digest()
+	first, err := signMessage(ctx, signer, req)
 	if err != nil {
 		return nil, err
 	}
 	sig := bytes.Clone(first)
 	defer clear(sig)
-	if o.commitment == nil {
-		second, err := signer.SignHash(bytes.Clone(digest))
+	verify := o.commitment == nil
+	if o.verifySigner != nil {
+		verify = *o.verifySigner
+	}
+	if verify {
+		second, err := signMessage(ctx, signer, req)
 		if err != nil {
 			return nil, err
 		}
@@ -140,27 +131,33 @@ func DeriveGroupKey(signer Signer, ref GroupKeyRef, opts ...DeriveOption) (*Grou
 	if err := canonicalSignature(&rs, sig); err != nil {
 		return nil, err
 	}
-	if err := assertSignedBy(ref.Owner, digest, &rs); err != nil {
+	if err := assertSignedBy(ref.Owner, digest[:], &rs); err != nil {
 		return nil, err
 	}
-	key, err := deriveFromSignature(ref, rs[:], digest, password, o.commitment)
+	key, err := deriveFromSignature(ctx, ref, rs[:], digest[:], password, o.commitment)
 	if legacy != nil && errors.Is(err, ErrCommitmentMismatch) {
-		return deriveFromSignature(ref, rs[:], digest, legacy, o.commitment)
+		return deriveFromSignature(ctx, ref, rs[:], digest[:], legacy, o.commitment)
 	}
 	return key, err
 }
 
-func deriveFromSignature(ref GroupKeyRef, rs, digest, password []byte, expected *Commitment) (*GroupKey, error) {
+func deriveFromSignature(ctx context.Context, ref GroupKeyRef, rs, digest, password []byte, expected *Commitment) (*GroupKey, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var salt []byte
 	if password != nil {
 		salt = passwordSalt(password, digest)
 		defer clear(salt)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 	}
 	key, err := deriveKey(rs, salt, infoGroupKey, keySize)
 	if err != nil {
 		return nil, err
 	}
-	commitment, err := commitmentOf(key)
+	commitment, err := ComputeCommitment(key)
 	if err != nil {
 		clear(key)
 		return nil, err
@@ -178,7 +175,21 @@ func deriveFromSignature(ref GroupKeyRef, rs, digest, password []byte, expected 
 	return &GroupKey{ref: ref, commitment: commitment, secret: &groupSecret{key: (*[keySize]byte)(key)}}, nil
 }
 
-func commitmentOf(key []byte) (Commitment, error) {
+// MatchesCommitment checks a key against a recorded format 2 commitment.
+func MatchesCommitment(key []byte, recorded string) (bool, error) {
+	want, err := ParseCommitment(recorded)
+	if err != nil {
+		return false, err
+	}
+	got, err := ComputeCommitment(key)
+	return err == nil && got == want, err
+}
+
+// ComputeCommitment returns the public commitment for a 32-byte node key.
+func ComputeCommitment(key []byte) (Commitment, error) {
+	if len(key) != keySize {
+		return Commitment{}, refuse(CodeMalformed, "a node key must be 32 bytes")
+	}
 	var c Commitment
 	b, err := deriveKey(key, nil, infoCommitment, len(c))
 	if err != nil {

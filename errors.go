@@ -14,20 +14,29 @@ const (
 	// CodeFormat1 means the data is in the format of keysmith 0.1.0, which
 	// this package does not read.
 	CodeFormat1 Code = "format-1"
-	// CodeInvalidSignature means the signer did not return a usable ECDSA
-	// signature.
+	// CodeInvalidSignature means an ECDSA signature is invalid.
 	CodeInvalidSignature Code = "invalid-signature"
-	// CodeWrongSigner means the signature is not from the group key's owner.
+	// CodeWrongSigner means a signature is from the wrong wallet.
 	CodeWrongSigner Code = "wrong-signer"
 	// CodeNonDeterministicSigner means the signer returned two different
 	// signatures for the same message.
 	CodeNonDeterministicSigner Code = "non-deterministic-signer"
-	// CodeCommitmentMismatch means the derived group key does not match the
-	// recorded commitment.
+	// CodeCommitmentMismatch means a key does not match its commitment.
 	CodeCommitmentMismatch Code = "commitment-mismatch"
-	// CodeNotCovered means the group key does not cover the piece its labels
-	// describe.
+	// CodeNotCovered means a key or claim does not cover the target.
 	CodeNotCovered Code = "not-covered"
+	// CodeExpired means a claim or read request has expired.
+	CodeExpired Code = "expired"
+	// CodeNeedsPieceLabels means the operation requires the piece's labels.
+	CodeNeedsPieceLabels Code = "needs-piece-labels"
+	// CodePieceMismatch means the request or claim names a different piece.
+	CodePieceMismatch Code = "piece-mismatch"
+	// CodeUnwrapFailed means the grant's key could not be unwrapped.
+	CodeUnwrapFailed Code = "unwrap-failed"
+	// CodeWidens means a delegation exceeds the parent claim's authority.
+	CodeWidens Code = "widens"
+	// CodeWrongBearer means the delivery is for another recipient.
+	CodeWrongBearer Code = "wrong-bearer"
 )
 
 // Error reports a value this package refused. Match it with [errors.Is]
@@ -36,7 +45,11 @@ const (
 // The message never contains the refused value or key material.
 type Error struct {
 	Code Code
-	msg  string
+	// LinkIndex is the zero-based index of the failed claim, if applicable.
+	LinkIndex *int `json:",omitempty"`
+	// Cause is the underlying Keysmith error code, if available.
+	Cause Code `json:",omitempty"`
+	msg   string
 }
 
 // Error returns the message.
@@ -71,6 +84,18 @@ var (
 	ErrCommitmentMismatch = &Error{Code: CodeCommitmentMismatch}
 	// ErrNotCovered matches an [*Error] with [CodeNotCovered].
 	ErrNotCovered = &Error{Code: CodeNotCovered}
+	// ErrExpired matches an [*Error] with [CodeExpired].
+	ErrExpired = &Error{Code: CodeExpired}
+	// ErrNeedsPieceLabels matches an [*Error] with [CodeNeedsPieceLabels].
+	ErrNeedsPieceLabels = &Error{Code: CodeNeedsPieceLabels}
+	// ErrPieceMismatch matches an [*Error] with [CodePieceMismatch].
+	ErrPieceMismatch = &Error{Code: CodePieceMismatch}
+	// ErrUnwrapFailed matches an [*Error] with [CodeUnwrapFailed].
+	ErrUnwrapFailed = &Error{Code: CodeUnwrapFailed}
+	// ErrWidens matches an [*Error] with [CodeWidens].
+	ErrWidens = &Error{Code: CodeWidens}
+	// ErrWrongBearer matches an [*Error] with [CodeWrongBearer].
+	ErrWrongBearer = &Error{Code: CodeWrongBearer}
 
 	// ErrKeyDestroyed is returned when a group key was destroyed, or was not
 	// returned by DeriveGroupKey.
@@ -79,4 +104,23 @@ var (
 
 func refuse(code Code, msg string) error {
 	return &Error{Code: code, msg: msg}
+}
+
+func refuseWithCause(code Code, msg string, err error) error {
+	e := &Error{Code: code, msg: msg}
+	var cause *Error
+	if errors.As(err, &cause) && cause != nil {
+		e.Cause = cause.Code
+	}
+	return e
+}
+
+func atLink(err error, index int) error {
+	var e *Error
+	if !errors.As(err, &e) || e == nil {
+		return err
+	}
+	link := *e
+	link.LinkIndex = &index
+	return &link
 }
