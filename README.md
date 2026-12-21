@@ -19,7 +19,7 @@ go-keysmith implements format 2 as defined by `@filoz/keysmith` 0.3.1 ([synapse-
 - This is checked against upstream's test vectors, pinned by hash in [`testdata`](testdata).
 - The keys derived for format 2 do not change between releases, and whatever a tagged release reads, later releases read too.
 - Passwords use Unicode 17 NFC on all supported Go versions. To recover an older key, pass `WithPassword(original)` and `WithCommitment(recorded)`. If the commitment is unavailable, use `WithPassword(original)` with `WithLegacyUnicode15()` only for Unicode 15 recovery and authenticate existing ciphertext before trusting the result.
-- `Grant.Info` uses string field names. Nested maps accept scalar keys, including `ByteStringKey` for binary keys. The decoder accepts up to 64 nesting levels and 131,072 entries per container. Keep extension names distinct from grant fields for round trips through TypeScript.
+- `Grant.Info` uses string field names. Nested maps use `ByteStringKey` for binary keys. A field containing an array or map key is preserved as `RawGrantField`, the canonical CBOR bytes of that field's value. The decoder accepts up to 64 nesting levels and 131,072 entries per container. Keep extension names distinct from grant fields for round trips through TypeScript.
 - Data written by keysmith 0.1.0 (format 1) is refused, and so is a piece written by keysmith 0.2 under a group path that 0.3.0 no longer allows.
 
 ## Install

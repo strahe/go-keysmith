@@ -80,6 +80,8 @@ async function run(input) {
       const grant = await keysmith.wrapTo(
         keysmith.publicKeyOf(keys.B.privateKey), child.nodeKey, keysmith.grantDescriptor(ref, node)
       )
+      // Go maps cannot directly represent these two kinds of keys.
+      grant.note = [new Map([[[1, 2], 'array'], [new Map([['k', 3]]), 'map']])]
       const encodedGrant = base64(keysmith.encodeGrant(grant))
       stage = 'issue.delivery'
       const delivery = base64(keysmith.encodeDelivery(child.chain, grant))

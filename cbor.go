@@ -48,6 +48,10 @@ func decodeCBOR(data []byte) (any, error) {
 	if cborDecErr != nil || cborDec.Unmarshal(data, &raw) != nil {
 		return nil, refuse(CodeMalformed, "invalid CBOR")
 	}
+	return checkCanonicalCBOR(data, raw)
+}
+
+func checkCanonicalCBOR(data []byte, raw any) (any, error) {
 	encoded, v, err := canonicalCBOR(raw)
 	if err != nil || !bytes.Equal(data, encoded) {
 		return nil, refuse(CodeMalformed, "non-canonical CBOR")
@@ -69,6 +73,8 @@ func canonicalCBOR(raw any) ([]byte, any, error) {
 
 func cborValue(v any, depth int) (any, bool) {
 	switch v := v.(type) {
+	case checkedField:
+		return cbor.RawMessage(v), depth == 1
 	case []byte:
 		if v == nil {
 			return []byte{}, true

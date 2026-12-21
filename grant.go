@@ -4,7 +4,9 @@ package keysmith
 const GrantAlgorithm = "ECDH-ES+A256GCM/secp256k1"
 
 // Grant carries a node key wrapped for one recipient. Info holds optional,
-// unauthenticated fields such as "pieceCid". Never use them for authorization.
+// unauthenticated fields such as "pieceCid". Values containing maps with
+// array or map keys are preserved as [RawGrantField]. Never use Info for
+// authorization.
 type Grant struct {
 	Descriptor
 	EphemeralKey [65]byte
@@ -29,6 +31,12 @@ func (g Grant) MarshalBinary() ([]byte, error) {
 		uint64(6): g.Ciphertext[:],
 	}
 	for name, value := range g.Info {
+		if raw, ok := value.(RawGrantField); ok {
+			if !validGrantField(raw) {
+				return nil, refuse(CodeMalformed, "invalid grant extension")
+			}
+			value = checkedField(raw)
+		}
 		fields[name] = value
 	}
 	return encodeCBOR(fields)
@@ -37,13 +45,9 @@ func (g Grant) MarshalBinary() ([]byte, error) {
 // ParseGrant reads a format 2 grant without opening it. The descriptor
 // is authenticated only when the recipient unwraps the key.
 func ParseGrant(data []byte) (Grant, error) {
-	value, err := decodeCBOR(data)
+	fields, err := decodeGrantFields(data)
 	if err != nil {
 		return Grant{}, err
-	}
-	fields, ok := value.(map[any]any)
-	if !ok {
-		return Grant{}, refuse(CodeMalformed, "a grant must be a CBOR map")
 	}
 	var g Grant
 	for key, v := range fields {

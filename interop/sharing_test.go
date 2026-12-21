@@ -115,6 +115,9 @@ func (s *suite) sharing(t *testing.T) {
 		}
 		opened := must(ks.OpenDelivery(unhex(s.b.PrivateKey), js.Delivery, ks.OpenOptions{Now: s.now, Piece: read.ClaimLabels()}))
 		defer opened.Key.Destroy()
+		if _, ok := opened.Grant.Info["note"].(ks.RawGrantField); !ok {
+			t.Fatal("missing TypeScript extension with array and map keys")
+		}
 		if opened.Expired || !bytes.Equal(js.Delivery, must(opened.MarshalBinary())) || !bytes.Equal(js.Grant, must(opened.Grant.MarshalBinary())) {
 			t.Fatal("delivery or grant bytes changed")
 		}
@@ -173,6 +176,9 @@ func (s *suite) extensions(t *testing.T) {
 		}
 	}
 	grant.Info = map[string]any{"a": []any{float64(2), 1.5, 3 * 0x1p-24, map[any]any{"aa": false, "z": 1, 3: []byte{2}}}, "weight": float64(1<<53 - 1)}
+	check(must(grant.MarshalBinary()), true)
+	// In the other direction, forward a map keyed by [1, 2] and {"k": 3}.
+	grant.Info = map[string]any{"note": ks.RawGrantField(unhex("a2820102f5a1616b03f4"))}
 	check(must(grant.MarshalBinary()), true)
 	grant.Info = map[string]any{"weight": float64(2)}
 	original := must(grant.MarshalBinary())
